@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>戶政服務島（非官方視覺化）</title>
+<link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#33304F;--soft:#6B6788;--paper:#FFFCF5;--sand:#F6EBD6;--coral:#E8604A;--open:#1E9E63;--lim:#D98A00;--sea:#BDE6EA}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:'Huninn','Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;color:var(--ink);background:var(--paper);line-height:1.6;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid #2B6FD6;outline-offset:2px}
+[hidden]{display:none!important}
+#app{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);height:100vh;height:100dvh}
+#stage{position:relative;overflow:hidden;background:var(--sea);min-height:0}
+#gl{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#gl:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.label{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:6px;white-space:nowrap;background:var(--paper);border-radius:99px;padding:3px 12px;font-size:14px;box-shadow:0 3px 0 var(--isl),0 6px 14px rgba(32,40,80,.22)}
+.label small{background:var(--isl);color:#fff;border-radius:99px;min-width:20px;padding:0 5px;font-size:11px;line-height:20px;text-shadow:0 1px 1px rgba(0,0,0,.35)}
+.label[aria-pressed=true]{background:var(--ink);color:#fff}
+.top{position:absolute;left:12px;right:12px;top:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none;z-index:2000}
+.top>*{pointer-events:auto}
+.brand{background:var(--paper);border-radius:18px;padding:8px 14px 9px;box-shadow:0 4px 0 #E3CDA8,0 8px 18px rgba(32,40,80,.2)}
+.brand h1{font-size:clamp(19px,2.6vw,30px);line-height:1.2;font-weight:400;letter-spacing:.04em}
+.brand h1 small{font-size:11px;letter-spacing:0;background:var(--sand);border-radius:6px;padding:1px 6px;vertical-align:middle;color:var(--soft)}
+#pill{display:flex;align-items:center;gap:6px;font-size:13px}
+#pill i,.status h3 i{width:10px;height:10px;border-radius:50%;background:var(--coral);flex:none}
+#pill.open i,.status.open h3 i{background:var(--open)}
+#pill.limited i,.status.limited h3 i{background:var(--lim)}
+#clock{font-variant-numeric:tabular-nums}
+.tools{display:flex;gap:6px}
+.tools button{height:40px;min-width:40px;padding:0 11px;border-radius:14px;background:var(--paper);box-shadow:0 4px 0 #E3CDA8;font-size:13px}
+.tools button:active{transform:translateY(2px);box-shadow:0 2px 0 #E3CDA8}
+.tools button[aria-pressed=true]{background:#FFC247}
+#ticker{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:2000;background:#C93F2E;color:#fff;border-radius:99px;padding:7px 16px;font-size:14px;white-space:nowrap;box-shadow:0 4px 0 #8E2A1E}
+#timepop{position:absolute;right:12px;top:62px;z-index:2100;width:min(280px,calc(100% - 24px));background:var(--paper);border-radius:18px;padding:12px 14px;box-shadow:0 8px 24px rgba(32,40,80,.3);font-size:13px}
+#timepop input{width:100%;accent-color:var(--coral);margin:8px 0}
+#timepop button{background:var(--ink);color:#fff;border-radius:10px;padding:5px 12px}
+#nogl{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:90px 24px 24px}
+#panel{--isl:var(--coral);display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--paper);border-left:6px solid var(--isl)}
+.search{padding:12px 16px 4px}
+#q{width:100%;border:2px solid #E3CDA8;background:#fff;border-radius:14px;padding:8px 14px;font-size:16px}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:8px 16px 10px;scrollbar-width:none;flex:none;position:relative}
+#chips button{display:flex;align-items:center;gap:6px;flex:none;border-radius:99px;background:var(--sand);padding:4px 12px;font-size:13px}
+#chips i{width:10px;height:10px;border-radius:3px;background:var(--isl)}
+#chips button[aria-pressed=true]{background:var(--ink);color:#fff}
+#phead{padding:4px 18px 0}
+#phead h2{font-size:22px;font-weight:400;line-height:1.35}
+#phead p{font-size:13px;color:var(--soft)}
+#tabs{display:flex;gap:2px;padding:6px 12px 0;border-bottom:2px solid var(--sand);overflow-x:auto;flex:none}
+#tabs button{flex:none;padding:5px 10px 6px;font-size:14px;color:var(--soft);border-bottom:4px solid transparent;margin-bottom:-2px}
+#tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--isl)}
+#body{flex:1;overflow-y:auto;padding:14px 18px calc(28px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+h4{font-size:15px;font-weight:400;margin:18px 0 8px}
+h4:first-child{margin-top:0}
+a{color:#1F5FA8}
+.alert{background:#FFE4DC;border:2px solid #C93F2E;border-radius:18px;padding:12px 14px;margin-bottom:12px;font-size:13.5px}
+.alert h3{font-size:17px;font-weight:400;color:#9E2B1D;line-height:1.4}
+.alert .big{font-size:30px;font-variant-numeric:tabular-nums;color:#9E2B1D;line-height:1.3}
+.alert p+p{margin-top:6px}
+.status{background:#FBE7E2;border-radius:22px;padding:14px 16px;font-size:13.5px}
+.status.open{background:#DDF3E4}.status.limited{background:#FFEFC9}
+.status .when{font-variant-numeric:tabular-nums;color:var(--soft)}
+.status h3{display:flex;align-items:center;gap:9px;font-size:24px;font-weight:400}
+.status h3 i{width:14px;height:14px}
+.count{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.count span{font-size:34px;font-variant-numeric:tabular-nums;line-height:1.35}
+.timeline{position:relative;height:24px;background:var(--sand);border-radius:8px}
+.timeline i{position:absolute;top:3px;bottom:3px;border-radius:5px;background:var(--open)}
+.timeline i.limited,.legend i.limited{background:repeating-linear-gradient(135deg,#F2A81D 0 5px,#FFD270 5px 10px)}
+.timeline em{position:absolute;top:-5px;bottom:-5px;width:4px;margin-left:-2px;background:var(--ink);border-radius:2px;box-shadow:0 0 0 2px #fff}
+.ticks{position:relative;height:20px;font-size:11px;color:var(--soft)}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.ticks span:first-child{transform:none}
+.legend{display:flex;align-items:center;gap:5px;font-size:12px}
+.legend i{width:14px;height:10px;border-radius:3px;background:var(--open);margin-left:8px}.legend i:first-child{margin-left:0}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;list-style:none;text-align:center}
+.days li{border-radius:10px;padding:5px 1px 7px;background:#DDF3E4;display:flex;flex-direction:column;line-height:1.35}
+.days li.short{background:#FFEFC9}.days li.off{background:#F1DCD7}
+.days b{font-weight:400;font-size:13px}.days span{font-size:11px;color:var(--soft)}.days small{font-size:10.5px;margin-top:3px}
+.fine{font-size:12px;color:var(--soft);margin-top:12px}
+.empty{background:var(--sand);border-radius:14px;padding:12px 14px;font-size:13.5px}
+.facts dt{font-size:13px;color:var(--soft);margin-top:12px}.facts dt:first-child{margin-top:0}
+.links,.svcs,.results,.check{list-style:none}
+.links li{border-bottom:1px solid #EEE1CB}
+.links a{display:block;padding:9px 2px;font-size:14.5px;text-decoration:none}
+.links a:hover{text-decoration:underline}
+.filter{display:flex;gap:6px;margin-bottom:10px}
+.filter button{border:2px solid var(--sand);border-radius:12px;padding:3px 12px;font-size:13px}
+.filter button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.svc{border-radius:16px;margin-bottom:8px;background:#fff;border:2px solid #EEE1CB}
+.svc.open{border-color:var(--isl)}
+.svc>button{display:block;width:100%;text-align:left;padding:10px 13px}
+.svc .n{display:block;font-size:15.5px;line-height:1.45}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.tags em{font-style:normal;font-size:11px;background:var(--sand);border-radius:6px;padding:0 7px}
+.tags em.on{background:#D3EBFA}.tags em.doc{background:#E7F2D4}
+.more{padding:2px 13px 13px;font-size:13.5px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;border-top:2px dashed #EEE1CB;padding-top:9px}
+.kv dt{color:var(--soft)}
+.sub{margin:11px 0 3px}
+.check label{display:flex;gap:9px;padding:5px 0;cursor:pointer}
+.check input{width:19px;height:19px;flex:none;margin-top:2px;accent-color:var(--open)}
+.check input:checked+span{color:var(--soft);text-decoration:line-through}
+.note{background:#FFF3D1;border-radius:10px;padding:7px 10px;margin:8px 0}
+.btn{display:inline-block;margin-top:8px;background:var(--ink);color:#fff;border-radius:12px;padding:6px 15px;text-decoration:none}
+.qcard{background:#EEEAFB;border-radius:18px;padding:12px 14px;margin-top:12px;font-size:13.5px}
+.qcard h4{margin:0 0 3px}
+.actions{display:flex;flex-wrap:wrap;gap:0 8px}
+.btn.ghost{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.q{width:100%;border-collapse:separate;border-spacing:0 4px;font-variant-numeric:tabular-nums}
+.q th{font-weight:400;text-align:left;font-size:13px}.q thead th{color:var(--soft);font-size:12px}
+.q td{font-size:26px;text-align:right;line-height:1.3}.q thead th+th{text-align:right}
+.q tbody tr>*{background:var(--sand);padding:5px 10px}.q tbody th{border-radius:12px 0 0 12px}.q tbody td:last-child{border-radius:0 12px 12px 0}
+.pick{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px}
+.pick select{font:inherit;font-size:16px;border:2px solid #E3CDA8;border-radius:10px;padding:4px 8px;background:#fff;color:var(--ink)}
+.results button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:8px 2px;border-bottom:1px solid #EEE1CB;font-size:14.5px}
+.results i{width:12px;height:12px;border-radius:4px;flex:none}
+.results small{margin-left:auto;color:var(--soft);flex:none}
+@media (max-width:820px){
+ #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(250px,45%) minmax(0,1fr)}
+ #panel{border-left:0;border-top:5px solid var(--isl)}
+ .search{padding-top:8px}
+ #phead p{display:none}
+ .alert{padding:9px 12px}.alert h3{font-size:15.5px}.alert .big{font-size:23px}
+ #chips{padding-top:6px;padding-bottom:6px}
+ #body{padding-top:10px}
+ .label{font-size:12px;padding:1px 8px;gap:4px}.label small{display:none}
+ .top{left:8px;right:8px;top:8px}
+ .tools button{height:36px;min-width:36px;padding:0 9px;font-size:12px}
+ .brand{padding:5px 11px 6px;border-radius:14px}
+ #pill{font-size:12px}
+ #timepop{top:52px}
+ #ticker{font-size:12.5px;bottom:8px;padding:5px 12px}
+}
+@media (max-height:520px) and (max-width:820px){body{overflow:auto}#app{height:auto;grid-template-rows:300px auto}}
+</style>
+</head>
+<body>
+<div id="app">
+ <main id="stage">
+  <canvas id="gl" tabindex="0" aria-label="戶政服務島 3D 城市。拖曳旋轉、雙指或滾輪縮放、點小島看服務。"></canvas>
+  <div id="labels"></div>
+  <div id="nogl" hidden><p>這個裝置無法顯示 3D 城市。<br>下方或右側的服務清單與即時看板仍可使用。</p></div>
+  <header class="top">
+   <div class="brand"><h1>戶政服務島 <small>非官方</small></h1><p id="pill"><i></i><span id="clock">--:--</span><span id="pilltext">讀取中</span></p></div>
+   <div class="tools">
+    <button id="overview">全景</button>
+    <button id="timebtn" aria-expanded="false" aria-controls="timepop">時光</button>
+    <button id="music" aria-pressed="false">音樂</button>
+   </div>
+  </header>
+  <div id="timepop" hidden><label for="range">拖曳預覽今天 <b id="rangeval">--:--</b> 的天色與受理狀態</label><input id="range" type="range" min="0" max="1439" step="5"><button id="nowbtn">回到現在</button></div>
+  <button id="ticker" hidden></button>
+ </main>
+ <aside id="panel">
+  <div class="search"><input id="q" type="search" placeholder="想辦什麼？例如：謄本、遷入、身分證" aria-label="搜尋服務"></div>
+  <nav id="chips" aria-label="選擇小島"></nav>
+  <div id="phead"></div>
+  <div id="tabs" role="tablist"></div>
+  <div id="body"></div>
+ </aside>
+</div>
+<script>
+(()=>{
+'use strict';
+/* 資料擷取日：2026-11-27。服務清單來自臺中市政府 e 服務（民政局-大雅戶政），線上服務來自內政部戶政司。 */
+const TC = 'https://eservices.taichung.gov.tw/AdvSearch/CaseInfo/160/Notices/';
+const RIS = 'https://www.ris.gov.tw/app/portal/';
+const LIST_URL = 'https://eservices.taichung.gov.tw/AdvSearch/Index/160/Metasearch/0?pageNo=1&pageNumber=40&Lv1Dept=387020000A&Lv2Dept=387023800A';
+const C = '?isHandling=True&isLink=False';
+const L = '?isHandling=False&isLink=True';
+
+/* [名稱, 官方分類, 可線上(1/0), 網址尾碼, 細節鍵] */
+const ISLANDS = [
+ { id:'hall', name:'服務中心', full:'大雅戶政服務中心', color:'#F0735A', angle:null,
+   desc:'今天能不能辦、還剩多久、去哪裡辦。' },
+ { id:'birth', name:'親子島', full:'出生與親子', color:'#F29BB2', angle:150,
+   desc:'出生、認領、收養與未成年子女相關登記。',
+   svc:[['出生登記','出生及收養',0,'020929'+C,'birth'],['出生地登記','其他',0,'020948'+C],
+        ['線上申辦出生地登記（內政部戶政司）','其他',1,'021071'+L],['認領登記','其他',0,'020930'+C],
+        ['收養登記','其他',0,'020936'+C],['終止收養登記','其他',0,'020937'+C],
+        ['未成年子女權利義務行使負擔登記','其他',0,'020940'+C]],
+   ris:[['線上申辦出生登記',852],['線上申辦出生地登記',836],['線上申辦認領登記',853],['線上申辦收養登記',844],
+        ['線上申辦終止收養及回復本姓登記',845],['線上申辦收養撤銷登記',886],['線上申辦終止收養撤銷登記',887],
+        ['線上申辦未成年子女權利義務行使登記',843],['線上申辦未滿 14 歲未成年人改名登記',883],['線上申辦經法院宣告變更子女姓氏之登記',884]] },
+ { id:'love', name:'婚姻島', full:'結婚與離婚', color:'#E8607F', angle:30,
+   desc:'預約結婚、結婚、離婚與終止結婚。',
+   svc:[['預約結婚登記','婚姻',1,'202301050001'+L],['結婚登記','婚姻',0,'020934'+C,'marry'],
+        ['同性之結婚登記','婚姻',0,'202007070001'+C],['離婚登記','其他',0,'020935'+C,'divorce'],
+        ['終止結婚登記','婚姻',0,'202007070002'+C],['線上申辦離婚登記（內政部戶政司）','其他',1,'021069'+L]],
+   ris:[['線上申辦離婚、終止結婚登記',834],['線上申辦冠配偶姓登記',888],['線上申辦撤冠配偶姓登記',882],
+        ['線上填寫委託書或配偶單獨申辦同意書',879]] },
+ { id:'move', name:'安家島', full:'遷徙與門牌', color:'#F4A93C', angle:210,
+   desc:'搬家、遷入、分合戶與門牌。',
+   svc:[['一般遷入登記','其他',0,'020944'+C,'movein'],['入境遷入登記','其他',0,'020945'+C],
+        ['住址變更、分（合）戶登記','其他',0,'020946'+C],['初設戶籍登記','其他',0,'020947'+C],
+        ['指定送達地址線上申請作業','購屋及遷徙',1,'021054'+L],['門牌整編證明書申請','購屋及遷徙',1,'020003'],
+        ['門牌初編申請書（合法）','其他',0,'020872/387023800A'+C],['門牌初編申請書（違編）','其他',0,'020873/387023800A'+C]],
+   ris:[['線上申辦出境遷出登記',846],['線上申辦全戶戶籍暫遷至戶政事務所',875],['線上申辦戶長變更登記',877],
+        ['指定送達地址申請',709],['電子遷徙紀錄證明書申辦作業',870]] },
+ { id:'docs', name:'證件島', full:'身分證與證明文件', color:'#4FA7D9', angle:90,
+   desc:'身分證、戶口名簿、謄本、印鑑與改名。',
+   svc:[['國民身分證','其他',0,'020952'+C,'idcard'],['戶口名簿／戶籍謄本申請','其他',1,'020001','transcript'],
+        ['英文戶籍謄本申請','其他',1,'020002'],['印鑑登記、變更、廢止及印鑑證明','其他',0,'020949'+C,'seal'],
+        ['改姓、改名、更改姓名或更正本名','其他',0,'020953'+C]],
+   ris:[['國民身分證掛失（自然人憑證）',3012],['國民身分證掛失（免自然人憑證）',3013],['國民身分證領補換資料查詢',3014],
+        ['國民身分證影像上傳',765],['電子戶籍謄本申辦作業',8],['紙本戶籍謄本申辦作業',480],['戶口名簿請領紀錄查詢',581]] },
+ { id:'care', name:'關懷島', full:'到府服務與照護', color:'#7DBB6A', angle:270,
+   desc:'到府服務、監護、輔助與身後事登記。',
+   svc:[['到府服務','老年安養',1,'020005'],['監護登記','其他',0,'020942'+C],['輔助登記','其他',0,'020943'+C],
+        ['死亡、死亡宣告登記','其他',0,'020939'+C,'death'],['線上申辦死亡登記（內政部戶政司）','其他',1,'021070'+L]],
+   ris:[['線上申辦死亡登記',835],['線上申辦監護登記',841],['線上申辦監護廢止登記',876],['線上申辦輔助登記',842],
+        ['線上申辦輔助廢止登記',878],['繼承案件戶籍謄本申請',766]] },
+ { id:'net', name:'數位島', full:'戶政司網路櫃台', color:'#8C7BD8', angle:330,
+   desc:'內政部戶政司的線上服務，在家先辦或先預約。',
+   groups:[
+    ['預約與查詢',[['網路預約戶政登記服務',457],['網路預約申請',671],['網路預約查詢及取消',459],['各戶政事務所網路預約項目',460],
+        ['線上申辦案件進度查詢',837],['網路申辦歷史紀錄查詢',746],['戶籍資料異動跨機關通報服務',461],['線上申辦戶籍登記事項一覽表',885]]],
+    ['謄本與證明',[['電子戶籍謄本申辦作業',8],['驗證電子戶籍謄本',185],['紙本戶籍謄本處理進度查詢',483],['大宗戶籍謄本申請',847],
+        ['電子遷徙紀錄證明書驗證作業',873],['教育程度註記',576]]],
+    ['國籍',[['國人申請國籍證明',525],['國籍案件進度查詢',484],['國籍許可證書（含國籍證明）查詢',874],['外籍人士上課時數及歸化測試查詢',827]]],
+    ['其他線上登記',[['線上申辦原住民身分及民族別登記',854],['戶政網路申辦服務作業說明',260]]]
+   ] }
+];
+
+/* 辦理要點：僅收錄 2026-11-27 實際讀到的官方頁內容（摘要） */
+const DETAIL = {
+ idcard:{ docs:['初領或補領：戶口名簿正本，或貼有相片的身分證明文件','換領：本人舊身分證','近 2 年內彩色正面半身相片 1 張（4.5×3.5 公分、白底；或數位相片，部分換領情形可免附）','委託辦理：委託書及受委託人身分證','未滿 14 歲：法定代理人申請並提身分證'],
+   fee:'初領 50 元、補領 200 元、換領 50 元', time:'隨到隨辦', note:'毀損、污損或更換相片而換領者須本人親辦。' },
+ transcript:{ docs:['國民身分證','利害關係人另附利害關係證明文件','戶口名簿由戶長本人辦理，或委託他人'],
+   fee:'戶籍謄本每張 15 元、戶口名簿每份 30 元', time:'線上預約作業天數 6 日（含系統收件），需臨櫃取件繳費' },
+ birth:{ docs:['出生證明書正本（非醫療機構出生者另有替代文件）','子女從姓約定書（出生證明書已約定者免附）','申請人身分證、印章或簽名','新生兒擬入戶的戶口名簿','委託辦理：委託書及受委託人身分證、印章或簽名','申請臺中市生育津貼者另附相關證件'],
+   time:'隨到隨辦', due:'出生日起 60 日內' },
+ marry:{ docs:['結婚書約（2 位 18 歲以上證人簽名或蓋章）','雙方身分證、戶口名簿、印章或簽名','最近 2 年內相片 1 張或數位相片（部分情形免附）','涉外、大陸地區或國外結婚：另需驗證文件與中文譯本'],
+   time:'隨到隨辦', note:'無法在結婚當日親辦，可於登記日前 3 個辦公日內申請並指定登記日。' },
+ divorce:{ docs:['離婚協議書、法院判決及確定證明書，或經法院核定的調（和）解書','雙方身分證、戶口名簿、印章或簽名','最近 2 年內相片 1 張或數位相片（部分情形免附）','國外或大陸地區文書需先驗證'],
+   time:'隨到隨辦', due:'30 日內', note:'兩願離婚要完成戶政登記才生效。' },
+ movein:{ docs:['申請人身分證與印章（或簽名）','遷入者身分證、印章、戶口名簿、近 2 年相片 1 張（部分情形免附）','遷出地戶口名簿；遷入他人戶內另附該戶戶口名簿','單獨立戶：房屋所有權狀、稅單、租約或水電費收據等其一','委託辦理：委託書及受委託人身分證、印章'],
+   time:'隨到隨辦', due:'三個月又 30 日（官方頁用語）', note:'請到遷入地戶政事務所辦理。' },
+ seal:{ docs:['本人親辦：國民身分證、印鑑章','委託代辦：雙方證件、印章，以及委任書、授權書或同意書（限特定情形）'],
+   time:'隨到隨辦', note:'印鑑登記、變更、廢止原則上由本人申請。' },
+ death:{ docs:['死亡證明書、相驗屍體證明書，或死亡宣告裁定及確定證明書（正本）','死亡者身分證（繳銷）、戶口名簿','有配偶者：配偶換發身分證','申請人身分證、印章或簽名','國外或大陸地區文件需先驗證'],
+   fee:'戶口名簿每份 30 元、換領身分證每張 50 元', time:'隨到隨辦', due:'30 日' }
+};
+
+/* 非週末的放假日（行政院人事行政總處辦公日曆） */
+const HOLIDAYS = {
+ '2026-12-25':'行憲紀念日','2027-01-01':'開國紀念日','2027-02-04':'春節假期','2027-02-05':'除夕','2027-02-08':'春節假期',
+ '2027-02-09':'春節補假','2027-02-10':'春節補假','2027-03-01':'和平紀念日補假','2027-04-05':'清明節','2027-04-06':'兒童節補假',
+ '2027-04-30':'勞動節補假','2027-06-09':'端午節','2027-09-15':'中秋節','2027-09-28':'教師節','2027-10-11':'國慶日補假',
+ '2027-10-25':'臺灣光復紀念日','2027-12-24':'行憲紀念日補假','2027-12-31':'開國紀念日補假'
+};
+const NO_NIGHT = {'2026-11-06':'選務作業','2026-11-13':'選務作業','2026-11-27':'選務作業'};
+const VOTE_DAY = '2026-11-28';
+const QUEUE_TABLE = 'https://www.civil.taichung.gov.tw/call-systems/call-datas';
+const QUEUE_PAGE = 'https://www.civil.taichung.gov.tw/23336/2578535/2578550';
+const SOURCES = [
+ ['臺中市民政局：即時叫號進度',QUEUE_PAGE],
+ ['臺中市民政局：各戶所叫號進度與等待人數表',QUEUE_TABLE],
+ ['臺中市政府 e 服務：大雅戶政服務一覽（31 項）',LIST_URL],
+ ['內政部戶政司：戶政網路申辦服務',RIS+'260'],
+ ['大雅戶政公告：選舉期間停止夜間延長及假日預約','https://www.hdaya.taichung.gov.tw/4054202/post'],
+ ['大雅戶政：服務時間','https://www.hdaya.taichung.gov.tw/1516796/1516814/1516825/1551212'],
+ ['大雅戶政：1 樓服務鈴','https://www.hdaya.taichung.gov.tw/1551389/post'],
+ ['臺中市政府：投票日戶政事務所暫停受理','https://www.taichung.gov.tw/3411469/post'],
+ ['人事行政總處：116 年辦公日曆表','https://www.dgpa.gov.tw/information?uid=30&pid=12982']
+];
+
+/* 微縮城市 WebGL2 引擎：圓角積木幾何、柔和陰影、移軸景深。不依賴外部函式庫。 */
+const V = {
+ sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],
+ mul:(a,s)=>[a[0]*s,a[1]*s,a[2]*s], dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+ cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+ norm:a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]/l]}
+};
+const M = {
+ mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o},
+ persp(fov,asp,n,f){const t=1/Math.tan(fov/2),o=new Float32Array(16);o[0]=t/asp;o[5]=t;o[10]=(f+n)/(n-f);o[11]=-1;o[14]=2*f*n/(n-f);return o},
+ ortho(s,n,f){const o=new Float32Array(16);o[0]=1/s;o[5]=1/s;o[10]=-2/(f-n);o[14]=-(f+n)/(f-n);o[15]=1;return o},
+ look(e,t){const z=V.norm(V.sub(e,t)),x=V.norm(V.cross([0,1,0],z)),y=V.cross(z,x);
+  return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-V.dot(x,e),-V.dot(y,e),-V.dot(z,e),1])},
+ /* 平移 → Y → X → Z → 縮放 */
+ trs(p=[0,0,0],r=[0,0,0],s=1){const[cx,sx,cy,sy,cz,sz]=[Math.cos(r[0]),Math.sin(r[0]),Math.cos(r[1]),Math.sin(r[1]),Math.cos(r[2]),Math.sin(r[2])];
+  return new Float32Array([
+   (cy*cz+sy*sx*sz)*s, cx*sz*s, (-sy*cz+cy*sx*sz)*s, 0,
+   (-cy*sz+sy*sx*cz)*s, cx*cz*s, (sy*sz+cy*sx*cz)*s, 0,
+   sy*cx*s, -sx*s, cy*cx*s, 0,
+   p[0],p[1],p[2],1])}
+};
+const hex=h=>[parseInt(h.slice(1,3),16)/255,parseInt(h.slice(3,5),16)/255,parseInt(h.slice(5,7),16)/255];
+
+class Builder{
+ constructor(){this.d=[]; this.base=M.trs();}
+ vert(m,p,n,c,e){
+  const x=m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12], y=m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13], z=m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14];
+  const nn=V.norm([m[0]*n[0]+m[4]*n[1]+m[8]*n[2], m[1]*n[0]+m[5]*n[1]+m[9]*n[2], m[2]*n[0]+m[6]*n[1]+m[10]*n[2]]);
+  this.d.push(x,y,z,nn[0],nn[1],nn[2],c[0],c[1],c[2],e);
+ }
+ /* tris: [[p,n],[p,n],[p,n]] */
+ push(tris,o){const m=M.mul(this.base,M.trs(o.p,o.r,o.s||1)),c=hex(o.c),e=o.e||0;for(const t of tris)for(const v of t)this.vert(m,v[0],v[1],c,e);}
+ quad(out,a,b,c,d){out.push([a,b,c],[a,c,d]);}
+ box(w,h,d,o){ /* 圓角方塊 */
+  const half=[w/2,h/2,d/2], r=Math.min(o.rd===undefined?.12:o.rd, w/2, h/2, d/2), S=3, out=[];
+  const samples=k=>{const a=[];for(let i=0;i<=S;i++)a.push(-half[k]+r*i/S);for(let i=0;i<=S;i++)a.push(half[k]-r+r*i/S);return a};
+  const sm=[samples(0),samples(1),samples(2)];
+  for(let ax=0;ax<3;ax++)for(const side of[-1,1]){
+   const u=(ax+1)%3,v=(ax+2)%3;
+   const pt=(i,j)=>{const q=[0,0,0];q[ax]=side*half[ax];q[u]=sm[u][i];q[v]=sm[v][j];
+    const inner=q.map((x,k)=>Math.max(-half[k]+r,Math.min(half[k]-r,x)));
+    let n=V.sub(q,inner); if(Math.hypot(...n)<1e-6){n=[0,0,0];n[ax]=side}
+    n=V.norm(n); return[V.add(inner,V.mul(n,r)),n]};
+   for(let i=0;i<sm[u].length-1;i++)for(let j=0;j<sm[v].length-1;j++){
+    const a=pt(i,j),b=pt(i+1,j),c=pt(i+1,j+1),dd=pt(i,j+1);
+    if(side>0)this.quad(out,a,b,c,dd);else this.quad(out,a,dd,c,b);
+   }
+  }
+  this.push(out,o);
+ }
+ /* 旋轉體：profile=[[半徑,高度]...] 由下往上 */
+ lathe(profile,seg,o){
+  const out=[],flat=!!o.flat;
+  for(let i=0;i<profile.length-1;i++){
+   const[r0,y0]=profile[i],[r1,y1]=profile[i+1];
+   const dr=r1-r0,dy=y1-y0,l=Math.hypot(dr,dy)||1, nr=dy/l, ny=-dr/l;
+   for(let s=0;s<seg;s++){
+    const a=s/seg*Math.PI*2,b=(s+1)/seg*Math.PI*2,mid=(a+b)/2;
+    const P=(r,y,t)=>{const na=flat?mid:t; return[[r*Math.cos(t),y,r*Math.sin(t)],[nr*Math.cos(na),ny,nr*Math.sin(na)]]};
+    const A=P(r0,y0,a),B=P(r1,y1,a),Cc=P(r1,y1,b),D=P(r0,y0,b);
+    if(r1>1e-5)out.push([A,B,Cc]); if(r0>1e-5)out.push([A,Cc,D]);
+   }
+  }
+  this.push(out,o);
+ }
+ cyl(rb,rt,h,o){const b=Math.min(.06,h/4,Math.max(rt,.01)/3);
+  this.lathe([[0,0],[Math.max(rb-b,0),0],[rb,b],[rt,h-b],[Math.max(rt-b,0),h],[0,h]],o.seg||18,o);}
+ ball(r,o){const out=[],A=o.seg||14,B=Math.max(6,A*0.7|0),sy=o.sy||1;
+  const P=(i,j)=>{const th=i/A*Math.PI*2,ph=j/B*Math.PI-Math.PI/2,n=[Math.cos(ph)*Math.cos(th),Math.sin(ph),Math.cos(ph)*Math.sin(th)];
+   return[[n[0]*r,n[1]*r*sy,n[2]*r],V.norm([n[0],n[1]/sy,n[2]])]};
+  for(let i=0;i<A;i++)for(let j=0;j<B;j++)this.quad(out,P(i,j),P(i,j+1),P(i+1,j+1),P(i+1,j));
+  this.push(out,o);
+ }
+ /* 星形凸多邊形擠出（屋頂、愛心） */
+ extrude(poly,depth,o){
+  const out=[],n=poly.length,cx=poly.reduce((s,p)=>s+p[0],0)/n,cy=poly.reduce((s,p)=>s+p[1],0)/n,h=depth/2;
+  for(let i=0;i<n;i++){const a=poly[i],b=poly[(i+1)%n];
+   out.push([[[cx,cy,h],[0,0,1]],[[a[0],a[1],h],[0,0,1]],[[b[0],b[1],h],[0,0,1]]]);
+   out.push([[[cx,cy,-h],[0,0,-1]],[[b[0],b[1],-h],[0,0,-1]],[[a[0],a[1],-h],[0,0,-1]]]);
+   let nn=V.norm([b[1]-a[1],-(b[0]-a[0]),0]);
+   if((a[0]+b[0]-2*cx)*nn[0]+(a[1]+b[1]-2*cy)*nn[1]<0)nn=V.mul(nn,-1);
+   this.quad(out,[[a[0],a[1],h],nn],[[a[0],a[1],-h],nn],[[b[0],b[1],-h],nn],[[b[0],b[1],h],nn]);
+  }
+  this.push(out,o);
+ }
+}
+
+const VS=`#version 300 es
+layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 aC;layout(location=3)in float aE;
+uniform mat4 uVP,uM,uL;out vec3 vW,vN,vC;out vec4 vS;out float vE;
+void main(){vec4 w=uM*vec4(aP,1.);vW=w.xyz;vN=mat3(uM)*aN;vC=aC;vE=aE;vS=uL*vec4(w.xyz+normalize(vN)*.04,1.);gl_Position=uVP*w;}`;
+const LIGHT=`
+precision highp float;precision highp sampler2DShadow;
+uniform sampler2DShadow uSh;uniform vec3 uSun,uSunDir,uSkyC,uGndC,uFog,uEye;uniform float uNight,uTime,uTexel;
+float shadow(vec4 s){vec3 p=s.xyz/s.w*.5+.5;if(p.x<0.||p.x>1.||p.y<0.||p.y>1.||p.z>1.)return 1.;
+ float a=0.;float rot=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5)*6.283;
+ for(int i=0;i<12;i++){float f=float(i);float r=sqrt((f+.5)/12.)*uTexel*4.5;float t=f*2.39996+rot;
+  a+=texture(uSh,vec3(p.xy+vec2(cos(t),sin(t))*r,p.z-.0014));}return a/12.;}
+vec3 fogged(vec3 c,vec3 w){return mix(c,uFog,smoothstep(24.,62.,length(w.xz)));}`;
+const FS=`#version 300 es
+${LIGHT}
+in vec3 vW,vN,vC;in vec4 vS;in float vE;out vec4 o;
+void main(){vec3 n=normalize(vN),v=normalize(uEye-vW);if(dot(n,v)<-.2)n=-n;
+ float sh=shadow(vS);float dif=max((dot(n,uSunDir)+.18)/1.18,0.);
+ vec3 hemi=mix(uGndC,uSkyC,n.y*.5+.5);
+ float ao=mix(.80,1.,smoothstep(.7,2.1,vW.y));
+ vec3 c=vC*(hemi*ao+uSun*dif*sh);
+ float rim=pow(1.-max(dot(n,v),0.),3.);c+=rim*uSkyC*.22;
+ c+=uSun*pow(max(dot(n,normalize(uSunDir+v)),0.),36.)*.16*sh;
+ c=mix(c,vC*vec3(1.25,1.08,.72)+vec3(.12,.07,0.),clamp(vE*uNight,0.,1.));
+ o=vec4(fogged(c,vW),1.);}`;
+const WVS=`#version 300 es
+layout(location=0)in vec3 aP;uniform mat4 uVP,uL;uniform float uTime;out vec3 vW;out vec4 vS;
+void main(){vec3 p=aP;p.y+=sin(p.x*.7+uTime*1.1)*.05+sin(p.z*.9-uTime*.8)*.05;vW=p;vS=uL*vec4(p,1.);gl_Position=uVP*vec4(p,1.);}`;
+const WFS=`#version 300 es
+${LIGHT}
+uniform vec2 uIsl[7];uniform vec3 uDeep,uShal;in vec3 vW;in vec4 vS;out vec4 o;
+float hd(vec2 p){p=abs(p);return max(p.y,p.x*.8660254+p.y*.5)-3.55;}
+void main(){float d=99.;for(int i=0;i<7;i++)d=min(d,hd(vW.xz-uIsl[i]));
+ vec3 c=mix(uShal,uDeep,smoothstep(0.,4.5,d));
+ float f1=1.-smoothstep(.08,.24,abs(d-.28-sin(uTime*1.3+vW.x*1.7+vW.z)*.07));
+ float f2=(1.-smoothstep(.02,.09,abs(d-.95-sin(uTime*.9+vW.z*1.3)*.16)))*.45;
+ float wv=sin(vW.x*1.9+sin(vW.z*1.3+uTime*.7)*1.6)*sin(vW.z*2.3-uTime*.9+sin(vW.x*.8));
+ c+=smoothstep(.82,1.,wv)*.09;
+ float sh=shadow(vS);c*=mix(.76,1.,sh);
+ c=mix(c,vec3(.97,.99,.96),clamp(f1+f2,0.,1.)*.85);
+ c*=mix(vec3(1.),vec3(.34,.40,.66),uNight);
+ vec3 n=normalize(vec3(cos(vW.x*1.4+uTime)*.12,1.,cos(vW.z*1.7-uTime)*.12)),v=normalize(uEye-vW);
+ c+=uSun*pow(max(dot(n,normalize(uSunDir+v)),0.),90.)*.35*sh;
+ o=vec4(fogged(c,vW),1.);}`;
+const DVS=`#version 300 es
+layout(location=0)in vec3 aP;uniform mat4 uL,uM;void main(){gl_Position=uL*uM*vec4(aP,1.);}`;
+const DFS=`#version 300 es
+precision mediump float;void main(){}`;
+const PVS=`#version 300 es
+out vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}`;
+const PFS=`#version 300 es
+precision highp float;uniform sampler2D uT;uniform vec2 uPx;uniform float uBlur;in vec2 uv;out vec4 o;
+void main(){float k=smoothstep(.20,.52,abs(uv.y-.50));float r=k*uBlur;vec3 c=texture(uT,uv).rgb;
+ if(r>.5){float j=fract(sin(dot(gl_FragCoord.xy,vec2(41.3,289.1)))*43758.5);for(int i=1;i<24;i++){float f=float(i)+j;float a=f*2.39996;c+=texture(uT,uv+vec2(cos(a),sin(a))*sqrt(f/24.)*r*uPx).rgb;}c/=24.;}
+ float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,1.10);
+ vec2 q=uv-.5;c*=1.-dot(q,q)*.22;o=vec4(c,1.);}`;
+
+class Renderer{
+ constructor(canvas){
+  const gl=this.gl=canvas.getContext('webgl2',{antialias:false,alpha:false});
+  if(!gl)throw new Error('no webgl2');
+  this.canvas=canvas;
+  this.main=this.prog(VS,FS);this.water=this.prog(WVS,WFS);this.depth=this.prog(DVS,DFS);this.post=this.prog(PVS,PFS);
+  this.SH=Math.min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE));
+  this.shTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.shTex);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,this.SH,this.SH);
+  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  this.shFb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.shFb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,this.shTex,0);
+  this.empty=gl.createVertexArray();
+  this.waterMesh=this.makeWater();
+ }
+ prog(v,f){const gl=this.gl,p=gl.createProgram();
+  for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);
+   if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh)}
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+  const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name.replace('[0]','')]=gl.getUniformLocation(p,a.name)}
+  return{p,u};
+ }
+ mesh(builder){const gl=this.gl,vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(builder.d),gl.STATIC_DRAW);
+  [[0,3,0],[1,3,12],[2,3,24],[3,1,36]].forEach(([i,s,o])=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,s,gl.FLOAT,false,40,o)});
+  gl.bindVertexArray(null);return{vao,n:builder.d.length/10};
+ }
+ makeWater(){const gl=this.gl,N=120,S=150,a=[];const P=(i,j)=>{const f=t=>{const x=t/N*2-1;return Math.sign(x)*Math.pow(Math.abs(x),1.7)*S/2};return[f(i),0,f(j)]};
+  for(let i=0;i<N;i++)for(let j=0;j<N;j++){const A=P(i,j),B=P(i+1,j),Cc=P(i+1,j+1),D=P(i,j+1);a.push(...A,...D,...Cc,...A,...Cc,...B)}
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+  gl.bindVertexArray(null);return{vao,n:a.length/3};
+ }
+ resize(w,h){const gl=this.gl;if(w===this.w&&h===this.h)return;this.w=w;this.h=h;this.canvas.width=w;this.canvas.height=h;
+  if(this.msFb){gl.deleteFramebuffer(this.msFb);gl.deleteFramebuffer(this.rsFb);gl.deleteRenderbuffer(this.rc);gl.deleteRenderbuffer(this.rd);gl.deleteTexture(this.rsTex)}
+  const s=Math.min(4,gl.getParameter(gl.MAX_SAMPLES));
+  this.rc=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,this.rc);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,s,gl.RGBA8,w,h);
+  this.rd=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,this.rd);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,s,gl.DEPTH_COMPONENT24,w,h);
+  this.msFb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.msFb);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.RENDERBUFFER,this.rc);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,this.rd);
+  this.rsTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,this.rsTex);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,w,h);
+  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  this.rsFb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.rsFb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.rsTex,0);
+ }
+ render(items,env,cam,islandXZ){
+  const gl=this.gl;
+  const L=M.mul(M.ortho(19,1,90),M.look(V.mul(env.sunDir,40),[0,0,0]));
+  gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.shFb);gl.viewport(0,0,this.SH,this.SH);gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(this.depth.p);gl.uniformMatrix4fv(this.depth.u.uL,false,L);
+  for(const it of items){if(it.noShadow)continue;gl.uniformMatrix4fv(this.depth.u.uM,false,it.m);gl.bindVertexArray(it.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,it.mesh.n)}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.msFb);gl.viewport(0,0,this.w,this.h);
+  gl.clearColor(...env.fog,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.shTex);
+  const common=pr=>{gl.useProgram(pr.p);const u=pr.u;gl.uniformMatrix4fv(u.uVP,false,cam.vp);gl.uniformMatrix4fv(u.uL,false,L);gl.uniform1i(u.uSh,0);
+   gl.uniform3fv(u.uSun,env.sun);gl.uniform3fv(u.uSunDir,env.sunDir);if(u.uSkyC)gl.uniform3fv(u.uSkyC,env.sky);if(u.uGndC)gl.uniform3fv(u.uGndC,env.gnd);
+   gl.uniform3fv(u.uFog,env.fog);gl.uniform3fv(u.uEye,cam.eye);gl.uniform1f(u.uNight,env.night);if(u.uTime)gl.uniform1f(u.uTime,env.t);gl.uniform1f(u.uTexel,1/this.SH);return u};
+  const u=common(this.main);
+  for(const it of items){gl.uniformMatrix4fv(u.uM,false,it.m);gl.bindVertexArray(it.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,it.mesh.n)}
+  const w=common(this.water);gl.uniform2fv(w.uIsl,islandXZ);gl.uniform3fv(w.uDeep,env.deep);gl.uniform3fv(w.uShal,env.shal);
+  gl.bindVertexArray(this.waterMesh.vao);gl.drawArrays(gl.TRIANGLES,0,this.waterMesh.n);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,this.msFb);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,this.rsFb);
+  gl.blitFramebuffer(0,0,this.w,this.h,0,0,this.w,this.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.DEPTH_TEST);gl.useProgram(this.post.p);
+  gl.bindTexture(gl.TEXTURE_2D,this.rsTex);gl.uniform1i(this.post.u.uT,0);gl.uniform2f(this.post.u.uPx,1/this.w,1/this.h);
+  gl.uniform1f(this.post.u.uBlur,env.blur);gl.bindVertexArray(this.empty);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindTexture(gl.TEXTURE_2D,null);
+ }
+}
+
+/* 城市模型：七座六角小島與會動的小物件 */
+const R=4, DIST=9.5, G=1;               // 島半徑、環島距離、地面高度
+for(const s of ISLANDS){ s.pos = s.angle===null ? [0,0] : [Math.cos(s.angle*Math.PI/180)*DIST, Math.sin(s.angle*Math.PI/180)*DIST]; }
+
+function tree(b,x,z,s=1,c='#6FB257'){
+ b.cyl(.13*s,.1*s,.55*s,{p:[x,G,z],c:'#9A6A47'});
+ b.ball(.45*s,{p:[x,G+.85*s,z],c}); b.ball(.32*s,{p:[x+.22*s,G+1.2*s,z+.05],c}); b.ball(.26*s,{p:[x-.26*s,G+1.05*s,z+.1],c});
+}
+function pine(b,x,z,s=1,c='#4F9A66'){
+ b.cyl(.1*s,.08*s,.35*s,{p:[x,G,z],c:'#8A5E40'});
+ for(let i=0;i<3;i++)b.lathe([[0,0],[(.5-.11*i)*s,0],[.03,(.55)*s],[0,.56*s]],14,{p:[x,G+(.25+.3*i)*s,z],c});
+}
+function bush(b,x,z,c='#7CC05E',s=1){b.ball(.24*s,{p:[x,G+.14*s,z],c,sy:.8});b.ball(.17*s,{p:[x+.22*s,G+.1*s,z+.08],c,sy:.8});}
+function flowers(b,x,z,c){for(let i=0;i<7;i++){const a=i*2.4,r=.09*i**.75;b.ball(.075,{p:[x+Math.cos(a)*r,G+.09,z+Math.sin(a)*r],c:i%3?c:'#FFF3C4',seg:8});}}
+function lamp(b,x,z){b.cyl(.05,.04,.8,{p:[x,G,z],c:'#4A4668',seg:8});b.ball(.13,{p:[x,G+.9,z],c:'#FFE7A3',e:1,seg:10});}
+function windows(b,x,y,z,nx,ny,dx,dy,ry=0){
+ const c=Math.cos(ry),s=Math.sin(ry);
+ for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){const u=(i-(nx-1)/2)*dx;
+  b.box(.34,.4,.08,{p:[x+u*c,y+j*dy,z-u*s],r:[0,ry,0],c:'#FFFDF4',rd:.03});
+  b.box(.24,.3,.1,{p:[x+u*c,y+j*dy,z-u*s],r:[0,ry,0],c:'#8CC6DD',rd:.03,e:1});}
+}
+function gable(b,x,y,z,w,h,d,c,ry=0){b.extrude([[-w/2,0],[w/2,0],[0,h]],d,{p:[x,y,z],r:[0,ry,0],c});
+ const len=Math.hypot(w/2,h)+.18,a=Math.atan2(h,w/2),co=Math.cos(ry),si=Math.sin(ry);
+ for(const k of[-1,1]){const lx=k*(w/4+.03);b.box(len,.13,d+.2,{p:[x+lx*co,y+h/2+.05,z-lx*si],r:[0,ry,-k*a],c,rd:.06});}
+}
+function house(b,x,z,ry,wall,roof,s=1){
+ const co=Math.cos(ry),si=Math.sin(ry),at=(u,v)=>[x+u*co+v*si,z-u*si+v*co];
+ b.box(1.4*s,1*s,1.2*s,{p:[x,G+.5*s,z],r:[0,ry,0],c:wall,rd:.1});
+ gable(b,x,G+.98*s,z,1.4*s,.75*s,1.2*s,roof,ry);
+ let q=at(-.3*s,.61*s);b.box(.34*s,.55*s,.08,{p:[q[0],G+.28*s,q[1]],r:[0,ry,0],c:'#8C5A44',rd:.04});
+ q=at(.3*s,.6*s);windows(b,q[0],G+.55*s,q[1],1,1,0,0,ry);
+ q=at(.35*s,-.2*s);b.box(.2*s,.5*s,.2*s,{p:[q[0],G+1.5*s,q[1]],r:[0,ry,0],c:'#C96B55',rd:.04});
+}
+function vehicle(b,body,cab,cargo){
+ b.box(1.15,.62,.72,{p:[-.22,.55,0],c:cargo,rd:.12});
+ b.box(.55,.52,.72,{p:[.66,.48,0],c:cab,rd:.18});
+ b.box(.1,.24,.56,{p:[.92,.57,0],c:'#9FD6EA',rd:.03,e:.6});
+ b.box(1.75,.14,.66,{p:[.08,.25,0],c:body,rd:.05});
+ for(const x of[-.52,.62])for(const z of[-.38,.38]){b.cyl(.2,.2,.14,{p:[x,.2,z-.07],r:[Math.PI/2,0,0],c:'#38354F'});b.ball(.08,{p:[x,.2,z*1.22],c:'#E9E6F0',seg:8});}
+}
+function slab(b,top,trim){
+ b.lathe([[0,-.9],[2.6,-.9],[3.5,0],[3.62,.3]],6,{c:'#B9825C',flat:true});
+ b.lathe([[3.62,.3],[3.98,.42],[4,.62],[3.9,.72]],6,{c:'#F4D9A4',flat:true});
+ b.lathe([[3.9,.72],[3.86,.9],[3.72,G],[0,G]],6,{c:top,flat:true});
+ b.lathe([[3.9,.7],[3.93,.78],[3.87,.84]],6,{c:trim,flat:true});
+}
+
+const BUILD={
+ hall(b){
+  slab(b,'#A8D673','#F0735A');
+  b.cyl(2.3,2.3,.06,{p:[0,G,.35],c:'#F1E3C8',seg:36});
+  b.box(4.1,.22,2.1,{p:[0,G+.1,-.55],c:'#E5CFB0'});
+  b.box(3.7,1.75,1.65,{p:[0,G+1.05,-.65],c:'#FFF1D8',rd:.18});
+  b.box(4,.28,1.95,{p:[0,G+2.02,-.65],c:'#F0735A',rd:.13});
+  windows(b,-1.2,G+.65,.19,2,2,.55,.68);windows(b,1.2,G+.65,.19,2,2,.55,.68);
+  windows(b,-1.86,G+.65,-.65,2,2,.6,.68,-Math.PI/2);windows(b,1.86,G+.65,-.65,2,2,.6,.68,Math.PI/2);
+  b.box(1.15,2.9,1.15,{p:[0,G+1.65,-.4],c:'#FFE6BC',rd:.16});
+  b.box(1.35,.2,1.35,{p:[0,G+3.15,-.4],c:'#F0735A',rd:.08});
+  b.lathe([[0,0],[.95,0],[.04,.95],[0,.96]],4,{p:[0,G+3.25,-.4],r:[0,Math.PI/4,0],c:'#D9574A',flat:true});
+  b.ball(.13,{p:[0,G+4.27,-.4],c:'#FFC247'});
+  b.cyl(.47,.47,.1,{p:[0,G+2.55,.15],r:[Math.PI/2,0,0],c:'#33304F',seg:30});
+  b.cyl(.41,.41,.12,{p:[0,G+2.55,.16],r:[Math.PI/2,0,0],c:'#FFFDF6',seg:30,e:.5});
+  for(let i=0;i<12;i++){const a=i/12*Math.PI*2;b.ball(i%3?.022:.036,{p:[Math.sin(a)*.33,G+2.55+Math.cos(a)*.33,.285],c:'#33304F',seg:6});}
+  b.box(.78,.9,.16,{p:[0,G+.58,.24],c:'#7A4E3C',rd:.1});b.box(.28,.68,.18,{p:[-.18,G+.52,.25],c:'#A8DCEB',e:1,rd:.04});b.box(.28,.68,.18,{p:[.18,G+.52,.25],c:'#A8DCEB',e:1,rd:.04});
+  b.box(1.3,.16,.55,{p:[0,G+1.18,.42],c:'#FFC247',rd:.07});
+  for(const x of[-.56,.56])b.cyl(.05,.05,1.1,{p:[x,G,.62],c:'#FFFDF4',seg:8});
+  b.cyl(.04,.03,2.4,{p:[-2.55,G,.45],c:'#E9E6F0',seg:8});
+  tree(b,-2.6,-1.35,1.05);tree(b,2.6,-1.3,1.15,'#5FA84F');pine(b,3,.1,.9);
+  lamp(b,-1.35,1.45);lamp(b,1.35,1.45);flowers(b,-2.2,1.55,'#F29BB2');flowers(b,2.15,1.55,'#FFC247');
+  bush(b,-1.65,.55);bush(b,1.5,.55);
+  b.cyl(.05,.05,.7,{p:[2.15,G,1.75],c:'#4A4668',seg:8});b.box(.85,.55,.14,{p:[2.15,G+.92,1.75],r:[0,-.3,0],c:'#38354F',rd:.06});
+  for(let i=0;i<3;i++)b.box(.2,.26,.05,{p:[1.92+i*.23,G+.92,1.83+i*.07],r:[0,-.3,0],c:'#FFC247',rd:.03,e:1});
+  b.box(.9,.12,.3,{p:[-.1,G+.32,2.35],c:'#B9774F'});for(const x of[-.35,.35])b.box(.1,.3,.24,{p:[x-.1,G+.16,2.35],c:'#4A4668',rd:.03});
+ },
+ birth(b){
+  slab(b,'#C9E58A','#F29BB2');
+  b.cyl(1.05,1.05,1.25,{p:[-.5,G,-.9],c:'#FFF0F3',seg:30});
+  b.lathe([[0,0],[1.35,0],[1.3,.15],[.9,.7],[.35,1.02],[0,1.08]],30,{p:[-.5,G+1.2,-.9],c:'#F2809F'});
+  b.ball(.17,{p:[-.5,G+2.35,-.9],c:'#FFC247'});windows(b,-.5,G+.65,.16,1,1,0,0);windows(b,-1.45,G+.65,-.44,1,1,0,0,-1.1);windows(b,.45,G+.65,-.44,1,1,0,0,1.1);
+  const blocks=[[1.15,.35,.7,'#4FA7D9',.2],[1.9,.35,.45,'#FFC247',-.3],[1.5,1.02,.6,'#F0735A',.5],[.7,.25,1.8,'#8C7BD8',.7]];
+  for(const[x,y,z,c,ry]of blocks){const s=y<.3?.5:.68;b.box(s,s,s,{p:[x,G+y,z],r:[0,ry,0],c,rd:.13});b.ball(s*.18,{p:[x+Math.sin(ry)*s*.5,G+y,z+Math.cos(ry)*s*.5],c:'#FFFDF4',seg:8});}
+  b.box(.95,.42,.55,{p:[-1.35,G+.42,1.35],r:[0,.35,0],c:'#FFD3A1',rd:.2});b.ball(.2,{p:[-1.58,G+.68,1.42],c:'#F6C3A4'});b.box(.55,.18,.46,{p:[-1.15,G+.66,1.27],r:[0,.35,0],c:'#A9DDF0',rd:.08});
+  for(const x of[-1.7,-1])b.cyl(.2,.2,.1,{p:[x,G+.18,1.35+(x+1.35)*-.36-.05],r:[Math.PI/2,.35,0],c:'#B9774F'});
+  tree(b,2.1,-1.2,1,'#8FCB62');tree(b,-2.5,.15,.75);flowers(b,.2,2.3,'#F29BB2');flowers(b,2.45,.1,'#B79BF0');bush(b,1,-2.2);
+ },
+ love(b){
+  slab(b,'#B4DC82','#E8607F');
+  b.box(1.5,1.4,1.5,{p:[-.45,G+.7,-1],c:'#FFF8EE',rd:.12});gable(b,-.45,G+1.36,-1,1.5,1.2,1.5,'#D9577A');
+  b.box(.62,2.35,.62,{p:[-1.55,G+1.17,-.65],c:'#FFF8EE',rd:.1});b.lathe([[0,0],[.52,0],[.02,.9],[0,.91]],4,{p:[-1.55,G+2.34,-.65],r:[0,Math.PI/4,0],c:'#D9577A',flat:true});
+  windows(b,-1.55,G+1.75,-.32,1,1,0,0);windows(b,.0,G+.72,-.22,1,1,0,0);
+  b.box(.46,.75,.1,{p:[-.7,G+.38,-.23],c:'#9A5C48',rd:.16});
+  b.cyl(.2,.2,.08,{p:[-.45,G+1.75,-.28],r:[Math.PI/2,0,0],c:'#FFD36B',e:1});
+  for(let i=0;i<=16;i++){const a=i/16*Math.PI;b.ball(.17,{p:[.55+Math.cos(a)*.9,G+.35+Math.sin(a)*1.25,1.15],c:['#F29BB2','#FFF3E6','#E8607F','#7CC05E'][i%4],seg:9});}
+  for(const x of[-.35,1.45])b.cyl(.08,.08,.45,{p:[x,G,1.15],c:'#FFF8EE'});
+  for(let i=0;i<4;i++)b.box(.55,.05,.3,{p:[.55,G+.03,.35+i*.55],c:'#F6E4D0',rd:.02});
+  tree(b,2.1,-1.1,1.05,'#F29BB2');tree(b,-2.4,.8,.8,'#F7B6C8');flowers(b,2,.9,'#E8607F');flowers(b,-1.2,2,'#FFF3E6');bush(b,.9,-2.15);bush(b,-2.2,-1.35);
+ },
+ move(b){
+  slab(b,'#BFDD7A','#F4A93C');
+  house(b,-1.45,-.95,.35,'#FFE9B8','#F0735A',1.05);house(b,.55,-1.65,-.05,'#CDEBF5','#4F86C6',.95);house(b,2,-.3,-.65,'#FFF4E2','#59A87A',.85);
+  b.box(5.6,.05,.95,{p:[0,G+.02,.95],c:'#8B879E',rd:.02});for(let i=-3;i<=3;i++)b.box(.36,.06,.08,{p:[i*.75,G+.03,.95],c:'#FFF4CF',rd:.01});
+  b.base=M.trs([-.6,G,.95]);vehicle(b,'#4A4668','#F4A93C','#FFF3DA');b.base=M.trs();
+  for(const[x,y,z,s]of[[.85,.22,2.05,.44],[1.34,.2,2.15,.4],[1.05,.6,2.08,.36]])b.box(s,s,s,{p:[x,G+y,z],r:[0,x,0],c:'#D9A066',rd:.05});
+  b.cyl(.05,.05,.8,{p:[-1.6,G,2.15],c:'#4A4668',seg:8});b.box(.85,.42,.1,{p:[-1.6,G+.95,2.15],c:'#3E7CC2',rd:.05});b.box(.55,.07,.12,{p:[-1.6,G+1,2.15],c:'#FFFFFF',rd:.02});b.box(.35,.05,.12,{p:[-1.6,G+.87,2.15],c:'#FFFFFF',rd:.01});
+  tree(b,-2.7,.3,.8);pine(b,.1,2.5,.7);pine(b,2.65,1.6,.75);bush(b,-.45,-.45);
+ },
+ docs(b){
+  slab(b,'#AEDB86','#4FA7D9');
+  b.box(2.5,1.6,.22,{p:[-.35,G+1.08,-.65],r:[-.12,.12,0],c:'#DDF1FB',rd:.1});
+  b.base=M.trs([-.35,G+1.08,-.65],[-.12,.12,0]);
+  b.box(2.2,.2,.05,{p:[0,.52,.12],c:'#4FA7D9',rd:.02});b.box(.68,.82,.05,{p:[-.68,-.16,.12],c:'#FFF4E6',rd:.04});
+  b.ball(.18,{p:[-.68,-.03,.14],c:'#7A5648',sy:1});b.ball(.26,{p:[-.68,-.4,.1],c:'#F0735A',sy:.7});
+  for(let i=0;i<4;i++)b.box(i%2?.8:1.05,.09,.05,{p:[i%2?.29:.42,.14-i*.2,.12],c:i?'#8A87A8':'#33304F',rd:.02});
+  b.base=M.trs();
+  for(const x of[-1.2,.5])b.box(.18,.5,.5,{p:[x,G+.2,-.75],c:'#4A4668',rd:.07});
+  b.cyl(.55,.55,.3,{p:[1.65,G,.65],c:'#C9473F',seg:28});b.cyl(.42,.2,.6,{p:[1.65,G+.3,.65],c:'#B9774F',seg:20});b.cyl(.2,.3,.45,{p:[1.65,G+.88,.65],c:'#B9774F',seg:20});b.ball(.36,{p:[1.65,G+1.5,.65],c:'#C98A5E'});
+  b.cyl(.55,.55,.02,{p:[.55,G,1.75],c:'#E86A60',seg:28});b.cyl(.4,.4,.025,{p:[.55,G,1.75],c:'#BFE29A',seg:28});
+  for(let i=0;i<6;i++)b.box(.9,.1,.68,{p:[-1.65+(i%2)*.05,G+.06+i*.11,1.15],r:[0,.2+(i%3)*.1,0],c:i%2?'#FFFDF4':'#F2EEDF',rd:.03});
+  house(b,1.7,-1.35,-.35,'#FFF4DD','#3F86B8',.9);tree(b,-2.6,-.4,.85);pine(b,-.3,-2.5,.8);bush(b,-.55,2.3);flowers(b,2.4,1.5,'#FFC247');lamp(b,-2.35,1.9);
+ },
+ care(b){
+  slab(b,'#A3D17C','#7DBB6A');
+  house(b,-1.15,-.75,.3,'#FFF1D6','#C97B5A',1.2);
+  b.cyl(.3,.2,1.35,{p:[1.35,G,-1.1],c:'#8F6245'});
+  for(const[x,y,z,r]of[[1.35,1.85,-1.1,.9],[.8,1.6,-.85,.55],[1.95,1.65,-.9,.6],[1.35,2.5,-1.15,.55]])b.ball(r,{p:[x,G+y,z],c:'#74B85E',seg:18});
+  b.base=M.trs([.95,G,1.25],[0,-.3,0]);vehicle(b,'#4A4668','#FFFDF6','#FFFDF6');
+  b.box(.8,.14,.74,{p:[-.22,.55,0],c:'#63B58F',rd:.03});b.base=M.trs();
+  b.box(1,.1,.34,{p:[-1.35,G+.34,1.5],r:[0,.2,0],c:'#B9774F'});b.box(1,.34,.08,{p:[-1.38,G+.6,1.33],r:[0,.2,0],c:'#B9774F'});
+  for(const x of[-1.75,-.95])b.box(.1,.32,.28,{p:[x,G+.16,1.5-(x+1.35)*.2],r:[0,.2,0],c:'#4A4668',rd:.03});
+  lamp(b,-2.4,1.1);lamp(b,.2,.25);lamp(b,2.55,.15);flowers(b,-.1,2.25,'#FFF3E6');flowers(b,2.3,-.3,'#B79BF0');flowers(b,-2.5,-.1,'#FFC247');pine(b,-.1,-2.4,.85);bush(b,-2.3,-1.4);
+ },
+ net(b){
+  slab(b,'#B7D991','#8C7BD8');
+  b.cyl(.85,.65,.5,{p:[-1,G,-.9],c:'#DCD5F5',seg:8});b.cyl(.3,.2,2.3,{p:[-1,G+.45,-.9],c:'#FFFDF6'});
+  b.cyl(.55,.55,.2,{p:[-1,G+2.3,-.9],c:'#8C7BD8'});b.cyl(.06,.03,1,{p:[-1,G+2.7,-.9],c:'#4A4668',seg:8});b.ball(.14,{p:[-1,G+3.75,-.9],c:'#FF7A6B',e:1});
+  for(let i=0;i<3;i++){const x=.5+i*.72,h=1+(i===1?.45:0);b.box(.58,h,.65,{p:[x,G+h/2,-1.35+i*.18],c:'#5B5486',rd:.1});
+   for(let j=0;j<3;j++)b.box(.36,.07,.05,{p:[x,G+.28+j*.27,-1.01+i*.18],c:['#8FF0C4','#FFD36B','#8FD8FF'][(i+j)%3],e:1,rd:.02});}
+  b.box(1.65,1.05,.14,{p:[.65,G+1.05,.85],r:[-.1,-.2,0],c:'#38354F',rd:.07});b.box(1.45,.86,.16,{p:[.65,G+1.05,.86],r:[-.1,-.2,0],c:'#9FE0EE',e:1,rd:.03});
+  b.box(.18,.55,.18,{p:[.65,G+.28,.78],c:'#38354F',rd:.04});b.box(.8,.1,.45,{p:[.65,G+.05,.82],c:'#38354F',rd:.04});
+  b.box(1.15,.08,.42,{p:[.75,G+.06,1.75],r:[0,-.2,0],c:'#E9E6F0',rd:.03});
+  tree(b,-2.4,.55,.8);tree(b,2.55,.35,.7,'#7FC07A');pine(b,-1.6,1.85,.8);bush(b,-.4,2.35);flowers(b,2,1.9,'#8FD8FF');
+ }
+};
+
+function makeCity(r){
+ const mk=f=>{const b=new Builder();f(b);return r.mesh(b)};
+ const islands=ISLANDS.map(s=>({id:s.id,mesh:mk(BUILD[s.id]),lift:0}));
+ const bridges=mk(b=>{for(const s of ISLANDS.slice(1)){const a=s.angle*Math.PI/180,c=Math.cos(a),n=Math.sin(a);
+  for(let i=0;i<9;i++){const d=3.42+i*(DIST-6.84)/8,y=.78+Math.sin(i/8*Math.PI)*.28;
+   b.box(.28,.14,1.15,{p:[c*d,y,n*d],r:[0,-a,0],c:i%2?'#D79A62':'#E6B075',rd:.04});
+   if(i%2===0)for(const k of[-.57,.57])b.cyl(.05,.05,.45,{p:[c*d-n*k,y,n*d+c*k],c:'#FFF1D8',seg:8});}}});
+ return{islands,bridges,
+  hourHand:mk(b=>b.box(.07,.25,.04,{p:[0,.09,0],c:'#33304F',rd:.02})),
+  minHand:mk(b=>b.box(.045,.36,.04,{p:[0,.14,0],c:'#E04F45',rd:.015})),
+  flag:mk(b=>{b.box(.8,.48,.05,{p:[.42,0,0],c:'#FFC247',rd:.02});b.ball(.13,{p:[.42,0,.02],c:'#FFFDF4',sy:1});}),
+  lamps:{open:mk(b=>b.ball(.22,{c:'#35D07F',e:1})),limited:mk(b=>b.ball(.22,{c:'#FFB52E',e:1})),closed:mk(b=>b.ball(.22,{c:'#E5544B',e:1}))},
+  lampPost:mk(b=>{b.cyl(.07,.06,1.15,{c:'#4A4668',seg:10});b.cyl(.2,.2,.1,{p:[0,1.12,0],c:'#4A4668'});}),
+  balloons:['#F0735A','#4FA7D9','#FFC247'].map(c=>mk(b=>{b.ball(.34,{c,sy:1.18});b.cyl(.012,.012,.9,{p:[0,-1.25,0],c:'#FFFDF4',seg:5});b.lathe([[0,0],[.09,0],[0,.12]],8,{p:[0,-.48,0],c});})),
+  heart:mk(b=>{const p=[];for(let i=0;i<48;i++){const t=i/48*Math.PI*2;p.push([16*Math.sin(t)**3*.036,(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))*.036]);}b.extrude(p,.3,{c:'#F0506E'});}),
+  dish:mk(b=>{b.lathe([[0,0],[.35,.05],[.65,.2],[.82,.4],[.76,.42],[.58,.25],[.3,.14],[0,.1]],26,{r:[1.05,0,0],c:'#FFFDF6'});b.cyl(.025,.025,.6,{p:[0,.05,.08],r:[1.05,0,0],c:'#4A4668',seg:6});b.ball(.09,{p:[0,.36,.62],c:'#FF7A6B'});b.cyl(.1,.07,.6,{p:[0,-.6,0],c:'#8C7BD8'});}),
+  cloud:mk(b=>{for(const[x,y,z,s]of[[0,0,0,.9],[.9,-.1,.1,.65],[-.9,-.15,0,.6],[.35,.35,-.2,.6]])b.ball(s,{p:[x,y,z],c:'#FFFAF2',sy:.7});}),
+  boat:mk(b=>{b.box(1.5,.35,.65,{p:[0,.16,0],c:'#F0735A',rd:.17});b.box(1.2,.1,.5,{p:[0,.35,0],c:'#FFF1D8',rd:.04});b.cyl(.035,.03,1.35,{p:[0,.35,0],c:'#8F6245',seg:7});b.extrude([[.06,.55],[.75,.65],[.06,1.65]],.05,{c:'#FFFDF4'});b.extrude([[-.06,.65],[-.55,.7],[-.06,1.45]],.05,{c:'#FFC247'});}),
+  people:['#F0735A','#4FA7D9','#8C7BD8','#FFC247','#E8607F','#59A87A'].map(c=>mk(b=>{b.cyl(.15,.1,.34,{c,seg:12});b.ball(.14,{p:[0,.47,0],c:'#F6C3A4',seg:10});b.ball(.145,{p:[0,.53,-.03],c:'#5A3F38',sy:.65,seg:10});}))
+ };
+}
+
+/* 每幀組合要畫的物件 */
+function sceneItems(city,t,clock,state,motion,waiting=null){
+ const items=[],tm=motion?t:0;
+ items.push({mesh:city.bridges,m:M.trs()});
+ city.islands.forEach((is,i)=>{const p=ISLANDS[i].pos,y=is.lift;items.push({mesh:is.mesh,m:M.trs([p[0],y,p[1]])})});
+ const h=city.islands[0].lift;
+ const mm=clock.m+clock.s/60,hh=(clock.h%12)+mm/60;
+ const hand=(mesh,frac,z)=>items.push({mesh,m:M.trs([0,G+2.55+h,z],[0,0,-frac*Math.PI*2]),noShadow:true});
+ hand(city.hourHand,hh/12,.3);hand(city.minHand,mm/60,.34);
+ items.push({mesh:city.flag,m:M.trs([-2.55,G+2.1+h,.45],[0,Math.sin(tm*2.2)*.22,0])});
+ items.push({mesh:city.lampPost,m:M.trs([2.3,G+h,.9])});
+ items.push({mesh:city.lamps[state],m:M.trs([2.3,G+1.42+h,.9],[0,0,0],1+(motion?Math.sin(t*3)*.07:0))});
+ const at=(id,dx,y,dz)=>{const i=ISLANDS.findIndex(s=>s.id===id),p=ISLANDS[i].pos;return[p[0]+dx,y+city.islands[i].lift,p[1]+dz]};
+ city.balloons.forEach((mesh,i)=>items.push({mesh,m:M.trs(at('birth',[1,1.75,2.3][i],G+2.5+i%2*.45+Math.sin(tm*1.2+i*2)*.14,[-.5,.1,-.8][i]),[0,0,Math.sin(tm+i)*.07])}));
+ items.push({mesh:city.heart,m:M.trs(at('love',.55,G+2.65+Math.sin(tm*1.4)*.12,1.15),[0,Math.sin(tm*.7)*.7,0],.8)});
+ items.push({mesh:city.dish,m:M.trs(at('net',-2.05,G+.7,.1+.0),[0,tm*.4+.4,0],.85)});
+ [[-15,8.5,-9,0],[12,9.5,-13,2],[17,7.5,5,4],[-17,8,8,1]].forEach(([x,y,z,ph],i)=>items.push({mesh:city.cloud,m:M.trs([x+Math.sin(tm*.05+ph)*3,y,z],[0,i,0],.85+i%2*.25),noShadow:false}));
+ for(let i=0;i<2;i++){const a=tm*.045*(i?-1:1)+i*3.6+.9,r=15.6+i*1.5;items.push({mesh:city.boat,m:M.trs([Math.cos(a)*r,Math.sin(tm*1.5+i)*.05,Math.sin(a)*r],[0,-a+(i?Math.PI/2:-Math.PI/2),0])})}
+ /* 受理中才有小人走動（裝飾，不代表現場人數） */
+ /* 有叫號資料時：門口排隊人數＝等待人數（最多 12） */
+ if(waiting!==null)for(let i=0;i<Math.min(waiting,12);i++){const row=i/6|0,col=row?5-i%6:i%6;
+  items.push({mesh:city.people[i%6],m:M.trs([-1.05+col*.42,G+h+(motion?Math.abs(Math.sin(t*2+i))*.03:0),1.15+row*.55],[0,row?Math.PI/2:-Math.PI/2,0])})}
+ if(waiting===null&&state!=='closed')city.people.forEach((mesh,i)=>{const s=ISLANDS[i+1],a=s.angle*Math.PI/180;
+  const u=motion?(Math.sin(t*.22+i*1.7)+1)/2:.5,d=3.3+u*(DIST-6.6),k=(d-3.42)/(DIST-6.84);
+  const y=.84+Math.max(0,Math.sin(Math.min(1,Math.max(0,k))*Math.PI))*.28+(motion?Math.abs(Math.sin(t*6+i))*.07:0);
+  items.push({mesh,m:M.trs([Math.cos(a)*d,y,Math.sin(a)*d],[0,Math.PI/2-a+(Math.cos(t*.22+i*1.7)<0?Math.PI:0),0])})});
+ return items;
+}
+
+/* 即時規則、介面與鏡頭 */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const pad=n=>String(n).padStart(2,'0');
+const WD='日一二三四五六';
+
+/* ---------- 臺灣時間與受理狀態 ---------- */
+let previewMin=null;
+const realNow=()=>new Date(Date.now()+8*36e5);           // 以 UTC 欄位表示臺北時間
+function viewNow(){const d=realNow();if(previewMin!==null)d.setUTCHours(Math.floor(previewMin/60),previewMin%60,0,0);return d}
+const key=d=>d.toISOString().slice(0,10);
+const addDays=(d,n)=>new Date(d.getTime()+n*864e5);
+const isWork=d=>{const w=d.getUTCDay();return w!==0&&w!==6&&!HOLIDAYS[key(d)]};
+function lastWorkOfMonth(d){if(!isWork(d))return false;for(let n=1;;n++){const e=addDays(d,n);if(e.getUTCMonth()!==d.getUTCMonth())return true;if(isWork(e))return false}}
+function dayPlan(d){
+ const k=key(d);
+ if(k>'2027-12-31')return{k,unknown:true,slots:[],label:'行事曆未收錄'};
+ if(k===VOTE_DAY)return{k,slots:[],label:'投票停辦',why:'投票日全國戶政事務所暫停受理戶籍登記與身分證換補發。'};
+ if(!isWork(d))return{k,slots:[],label:HOLIDAYS[k]||'週末休息',why:HOLIDAYS[k]?HOLIDAYS[k]+'，放假。':'週末非一般上班日。'};
+ const slots=[[480,720,'open','一般受理'],[720,810,'limited','午間彈性'],[810,1050,'open','一般受理']];
+ let why='';
+ if(NO_NIGHT[k])why='因'+NO_NIGHT[k]+'停止夜間延長。';
+ else if(lastWorkOfMonth(d))why='本月最後一個工作日，無夜間延長。';
+ else slots.push([1050,1110,'limited','夜間彈性']);
+ return{k,slots,why,label:why?'到 17:30':'到 18:30'};
+}
+const hm=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+function status(now){
+ const p=dayPlan(now),m=now.getUTCHours()*60+now.getUTCMinutes(),sec=m*60+now.getUTCSeconds();
+ const cur=p.slots.find(s=>m>=s[0]&&m<s[1]);
+ if(p.unknown)return{state:'closed',title:'請向戶所確認',sub:'本頁行事曆只收錄到 2027 年底。',p,m};
+ if(cur){const end=cur[1],left=end*60-sec,last=p.slots[p.slots.length-1][1];
+  return{state:cur[2],title:cur[2]==='open'?'一般受理中':cur[3]+'受理中',left,end,
+   sub:cur[2]==='limited'?'僅受理部分戶籍案件，門牌、國籍等請在一般時段辦。':`今天受理到 ${hm(last)}。`,
+   until:end===last?'距離今天結束':'距離 '+hm(end)+' 換時段',p,m};}
+ const next=p.slots.find(s=>s[0]>m);
+ if(next)return{state:'closed',title:'尚未開始',left:next[0]*60-sec,until:'距離 '+hm(next[0])+' 開始',sub:`今天 ${hm(next[0])} 開始受理。`,p,m};
+ for(let n=1;n<20;n++){const d=addDays(now,n),q=dayPlan(d);if(q.slots.length){
+  return{state:'closed',title:p.slots.length?'今天已結束':p.k===VOTE_DAY?'投票日暫停受理':p.label,sub:`${p.why&&!p.slots.length?p.why:''}下次受理：${d.getUTCMonth()+1}/${d.getUTCDate()}（${WD[d.getUTCDay()]}）08:00。`,
+   left:n*86400+480*60-sec,until:'距離下次開始',p,m};}}
+ return{state:'closed',title:'休息中',sub:'請來電確認。',p,m};
+}
+function span(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;return(d?d+' 天 ':'')+pad(h)+':'+pad(m)+':'+pad(x)}
+
+/* ---------- 選舉期間提醒（依真實時間，不受預覽影響） ---------- */
+function alertInfo(){
+ const n=realNow(),k=key(n),m=n.getUTCHours()*60+n.getUTCMinutes();
+ const src='<a href="https://www.taichung.gov.tw/3411469/post" target="_blank" rel="noopener">市府公告</a>';
+ if(k==='2026-11-27'&&m<1050){const left=1050*60-(m*60+n.getUTCSeconds());
+  return{short:'身分證遺失？今天 17:30 前補領',html:`<h3>身分證遺失，今天 17:30 前要補領</h3><p class="big" data-live="elect">${span(left)}</p><p>今天（11/27）臺中市戶所停止夜間延長。明天 11/28 投票日，全國戶所暫停受理戶籍登記與身分證換補發，也不核發臨時證明。</p><p>請本人親辦，帶戶口名簿正本或貼相片的身分證明文件、近 2 年相片，規費 200 元。${src}</p>`};}
+ if(k==='2026-11-27')return{short:'今天受理已結束',html:`<h3>11/27 受理已於 17:30 結束</h3><p>11/28 投票日全國戶所暫停受理戶籍登記與身分證換補發。${src}</p>`};
+ if(k===VOTE_DAY)return{short:'投票日：戶所暫停受理',html:`<h3>今天投票日，戶所暫停受理</h3><p>不受理戶籍登記與身分證換補發，也不核發臨時身分證明。${src}</p>`};
+ return null;
+}
+
+/* ---------- 叫號進度（需搭配同網域的 /api/queue；沒有時改為連到官方頁） ---------- */
+const queue={mode:'checking',data:null,office:null,error:''};
+const FRESH=120e3;
+const isFresh=()=>queue.data&&Date.now()-queue.data.fetchedAt<FRESH;
+const daya=()=>queue.data&&Object.keys(queue.data.offices).find(n=>n.includes('大雅'));
+function waitingNow(){ // 只有資料新鮮、且在受理時段才回傳大雅等待人數
+ if(!isFresh()||status(realNow()).state==='closed')return null;
+ const rows=queue.data.offices[daya()];return rows&&rows.length?rows.reduce((s,r)=>s+r.waiting,0):null}
+async function loadQueue(){
+ try{const r=await fetch('api/queue',{cache:'no-store'});
+  const j=await r.json();
+  if(!j||typeof j.ok!=='boolean')throw 0;
+  if(j.ok){queue.data=j;queue.mode='live';queue.error=''}else{queue.mode='error';queue.error=j.error||''}
+ }catch(e){queue.mode=queue.data?'error':'link'}           // 沒有代讀服務
+ if(sel==='hall'&&tab<2&&!query&&document.activeElement?.id!=='office')render(true);
+ if(queue.mode!=='link')setTimeout(()=>document.hidden?document.addEventListener('visibilitychange',loadQueue,{once:true}):loadQueue(),30000);
+}
+const officialBtns=()=>`<p class="actions">${ext(QUEUE_TABLE,'看官方叫號進度表','btn')}${ext(QUEUE_PAGE,'民政局叫號頁面','btn ghost')}</p>`;
+function queueTable(rows){return rows&&rows.length?`<table class="q"><thead><tr><th>服務櫃檯</th><th>叫號進度</th><th>等待人數</th></tr></thead><tbody>${rows.map(r=>`<tr><th>${esc(r.counter)}</th><td>${+r.current}</td><td>${+r.waiting}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">官方表格目前沒有這個戶所的資料。</p>'}
+const readAt=()=>{const d=new Date(queue.data.fetchedAt+8*36e5);return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`};
+function queueCard(){
+ if(queue.data){const rows=queue.data.offices[daya()];return `<h4>大雅戶所叫號</h4>${isFresh()?'':'<p class="note">更新中斷，以下是舊資料。</p>'}${queueTable(rows)}<p class="fine">${readAt()} 讀取</p>`}
+ return `<section class="qcard"><h4>現場叫號與等待人數</h4>${queue.mode==='checking'?'<p>讀取中…</p>':`<p>${queue.mode==='error'?'暫時讀不到官方資料，請直接看官方頁。':'出門前到官方頁查看大雅戶政的目前號碼。'}</p>${officialBtns()}`}</section>`;
+}
+function hallQueue(){
+ if(!queue.data)return `${queueCard()}${queue.mode==='link'?'<p class="fine">這個版本無法讀取外部網站，所以不顯示號碼。官方表格依戶所分區，請找「大雅區戶政」。若顯示「目前無資料」，請電洽 04-2566-4274。</p>':queue.error?`<p class="fine">原因：${esc(queue.error)}</p>`:''}`;
+ const names=Object.keys(queue.data.offices),cur=names.includes(queue.office)?queue.office:daya();
+ return `<label class="pick">戶政事務所 <select id="office">${names.map(n=>`<option ${n===cur?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
+ ${isFresh()?'':'<p class="note">更新中斷，以下是舊資料。</p>'}${status(realNow()).state==='closed'?'<p class="note">依受理時段推算目前未受理，數字可能是先前留下的紀錄。</p>':''}
+ ${queueTable(queue.data.offices[cur])}<p class="fine">${readAt()} 讀取，每 30 秒更新。實際叫號以現場為準。</p>${officialBtns()}`;
+}
+
+/* ---------- 面板 ---------- */
+let sel='hall',tab=0,filter='all',openSvc=null,query='';
+const checks=store.get('hhr-checks',{});
+const ext=(u,t,cls='')=>`<a class="${cls}" href="${esc(u)}" target="_blank" rel="noopener">${t}</a>`;
+const TABS={hall:['即時看板','叫號進度','怎麼去','資料來源'],net:ISLANDS.find(s=>s.id==='net').groups.map(g=>g[0])};
+const tabsFor=id=>TABS[id]||['臨櫃與申請項目','戶政司線上辦'];
+
+function hallBoard(){
+ const now=viewNow(),st=status(now),a=alertInfo();
+ const lo=480,hi=1110,pc=v=>((v-lo)/(hi-lo)*100).toFixed(2)+'%';
+ const bar=st.p.slots.map(s=>`<i class="${s[2]}" style="left:${pc(s[0])};width:calc(${pc(s[1])} - ${pc(s[0])} - 2px)" title="${s[3]} ${hm(s[0])}–${hm(s[1])}"></i>`).join('');
+ let days='';for(let n=0;n<7;n++){const d=addDays(realNow(),n),q=dayPlan(d);
+  days+=`<li class="${q.slots.length?(q.why?'short':'full'):'off'}"><b>${d.getUTCMonth()+1}/${d.getUTCDate()}</b><span>週${WD[d.getUTCDay()]}</span><small>${esc(q.label)}</small></li>`}
+ return `${a?`<section class="alert">${a.html}</section>`:''}
+ <section class="status ${st.state}">
+  <p class="when">${previewMin!==null?'預覽時間 ':''}<span data-live="date"></span></p>
+  <h3><i></i>${esc(st.title)}</h3>
+  ${st.left!==undefined?`<p class="count"><span data-live="left">${span(st.left)}</span><small>${st.until}</small></p>`:''}
+  <p>${esc(st.sub)}${st.p.why&&st.p.slots.length?esc(st.p.why):''}</p>
+ </section>
+ ${previewMin===null?queueCard():''}
+ <h4>今天的受理時段</h4>
+ ${st.p.slots.length?`<div class="timeline">${bar}${st.m>=lo&&st.m<=hi?`<em style="left:${pc(st.m)}"></em>`:''}</div>
+ <div class="ticks"><span style="left:0">08:00</span><span style="left:${pc(720)}">12:00</span><span style="left:${pc(810)}">13:30</span><span style="left:${pc(1050)}">17:30</span></div>
+ <p class="legend"><i class="open"></i>一般受理<i class="limited"></i>彈性時段（部分案件）</p>`:`<p class="empty">今天沒有一般受理時段。</p>`}
+ <h4>接下來 7 天</h4><ul class="days">${days}</ul>
+ <p class="fine">受理狀態依公告的固定時段與行事曆推算。颱風、系統更新等臨時調整，請先電洽 04-2566-4274。</p>`;
+}
+function hallVisit(){return `
+ <dl class="facts">
+  <dt>大雅區戶政事務所</dt><dd>臺中市大雅區雅環路二段 299 號 2 樓<br>${ext('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('臺中市大雅區雅環路二段299號'),'在地圖上開啟')}</dd>
+  <dt>電話</dt><dd><a href="tel:0425664274">04-2566-4274</a><br>網路電話 0972-634804，傳真 04-2568-7102</dd>
+  <dt>便民辦公室</dt><dd>大雅區忠義里仁愛路 69 號<br>04-2569-4776</dd>
+  <dt>行動不便者</dt><dd>1 樓入口設有服務鈴，按鈴後服務人員下樓協助，免上樓。</dd>
+  <dt>受理時段</dt><dd>週一至週五 08:00–12:00、13:30–17:30<br>午間彈性 12:00–13:30，夜間彈性 17:30–18:30<br>每月最後一個工作日無夜間延長；夜間不受理護照、人別確認。</dd>
+ </dl>`}
+function hallSources(){return `<ul class="links">${SOURCES.map(s=>`<li>${ext(s[1],esc(s[0]))}</li>`).join('')}</ul>
+ <p class="fine">資料整理於 2026/11/27，不會自動同步官方網站。辦理要點為摘要，實際應備文件與規費以官方頁及承辦人員認定為準。</p>
+ <p class="fine">本頁是非官方的視覺化示範。介面結構參考翟家甫老師的「3D 知識島」。橋上的小人、船與車是裝飾；有讀到叫號資料時，服務中心門口的小人代表等待人數（最多畫 12 位）。</p>`}
+
+function detail(s){
+ const d=DETAIL[s[4]];
+ const link=ext(TC+s[3],'開啟官方申辦頁','btn');
+ if(!d)return `<div class="more"><p>本頁未收錄這一項的應備文件與規費，請看官方頁。</p>${link}</div>`;
+ const ck=checks[s[4]]||[];
+ return `<div class="more">
+  <dl class="kv">${d.due?`<dt>申請期限</dt><dd>${d.due}</dd>`:''}<dt>處理時間</dt><dd>${d.time}</dd><dt>規費</dt><dd>${d.fee||'官方頁未載明'}</dd></dl>
+  <p class="sub">出門前打勾（已備 <span data-n="${s[4]}">${ck.filter(Boolean).length}</span>／${d.docs.length}）</p>
+  <ul class="check">${d.docs.map((x,i)=>`<li><label><input type="checkbox" data-k="${s[4]}" data-i="${i}" ${ck[i]?'checked':''}><span>${x}</span></label></li>`).join('')}</ul>
+  ${d.note?`<p class="note">${d.note}</p>`:''}${link}</div>`;
+}
+function svcRow(s,isl){const id=isl.id+':'+s[3],op=openSvc===id;
+ return `<li class="svc ${op?'open':''}"><button data-svc="${id}" aria-expanded="${op}"><span class="n">${esc(s[0])}</span>
+  <span class="tags"><em class="${s[2]?'on':''}">${s[2]?'線上＋臨櫃':'臨櫃'}</em><em>${s[1]}</em>${s[4]?'<em class="doc">有文件清單</em>':''}</span></button>${op?detail(s):''}</li>`}
+const risList=a=>`<ul class="links">${a.map(x=>`<li>${ext(RIS+x[1],esc(x[0]))}</li>`).join('')}</ul>`;
+
+function panelBody(){
+ if(query){const q=query.trim().toLowerCase().replace(/台/g,'臺'),local=[],net=[],seen=new Set();
+  const hit=t=>t.toLowerCase().includes(q);
+  for(const s of ISLANDS){for(const v of s.svc||[]){const d=DETAIL[v[4]];if(hit(v[0]+s.full+(d?d.docs.join():'')))local.push(`<li><button data-go="${s.id}" data-open="${s.id}:${v[3]}"><i style="background:${s.color}"></i>${esc(v[0])}<small>${s.name}</small></button></li>`)}
+   for(const r of[...(s.ris||[]),...(s.groups||[]).flatMap(g=>g[1])])if(!seen.has(r[1])&&hit(r[0])){seen.add(r[1]);net.push(r)}}
+  if(!local.length&&!net.length)return `<p class="empty">找不到「${esc(query)}」。換個詞試試，例如「謄本」「遷入」「身分證」。</p>`;
+  return `${local.length?`<h4>大雅戶政 ${local.length} 項</h4><ul class="results">${local.join('')}</ul>`:''}${net.length?`<h4>戶政司線上服務 ${net.length} 項</h4>${risList(net)}`:''}`}
+ const s=ISLANDS.find(x=>x.id===sel);
+ if(sel==='hall')return[hallBoard,hallQueue,hallVisit,hallSources][tab]();
+ if(sel==='net')return risList(s.groups[tab][1])+'<p class="fine">連結會開啟內政部戶政司網站；部分服務需要自然人憑證等身分驗證。</p>';
+ if(tab===1)return risList(s.ris)+'<p class="fine">連結會開啟內政部戶政司網站，能否線上辦理以該站說明為準。</p>';
+ const list=s.svc.filter(v=>filter==='all'||v[2]);
+ return `<div class="filter" role="group" aria-label="辦理方式"><button data-f="all" aria-pressed="${filter==='all'}">全部 ${s.svc.length}</button><button data-f="web" aria-pressed="${filter==='web'}">可線上申辦 ${s.svc.filter(v=>v[2]).length}</button></div>
+ ${list.length?`<ul class="svcs">${list.map(v=>svcRow(v,s)).join('')}</ul>`:'<p class="empty">這座島的項目都要臨櫃辦理。可看「戶政司線上辦」。</p>'}`;
+}
+function render(keepScroll){
+ const s=ISLANDS.find(x=>x.id===sel),body=$('#body'),y=body.scrollTop;
+ $('#panel').style.setProperty('--isl',s.color);
+ $('#phead').innerHTML=query?'<h2>搜尋結果</h2>':`<h2>${s.full}</h2><p>${s.desc}</p>`;
+ $('#tabs').innerHTML=query?'':tabsFor(sel).map((t,i)=>`<button role="tab" aria-selected="${i===tab}" data-tab="${i}">${t}</button>`).join('');
+ body.innerHTML=panelBody();body.scrollTop=keepScroll?y:0;
+ document.querySelectorAll('[data-isl]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.isl===sel));
+ live();
+}
+function select(id,open){
+ sel=id;tab=0;filter='all';openSvc=open||null;query='';$('#q').value='';render();
+ const chip=document.querySelector(`#chips [data-isl="${id}"]`);if(chip){const c=$('#chips');c.scrollTo({left:chip.offsetLeft-c.clientWidth/2+chip.clientWidth/2,behavior:'smooth'})}
+ focusCam(id);
+ if(open)requestAnimationFrame(()=>document.querySelector('.svc.open')?.scrollIntoView({block:'nearest'}));
+}
+let lastSig='';
+function live(){
+ const v=viewNow(),st=status(v),a=alertInfo();
+ const sig=st.state+st.title+(a?a.short:'')+key(v);
+ const date=`${v.getUTCMonth()+1}/${v.getUTCDate()}（${WD[v.getUTCDay()]}）${pad(v.getUTCHours())}:${pad(v.getUTCMinutes())}:${pad(v.getUTCSeconds())}`;
+ const set=(n,t)=>document.querySelectorAll(`[data-live="${n}"]`).forEach(e=>e.textContent=t);
+ set('date',date);if(st.left!==undefined)set('left',span(st.left));
+ if(a){const n=realNow();set('elect',span(Math.max(0,1050*60-(n.getUTCHours()*3600+n.getUTCMinutes()*60+n.getUTCSeconds()))))}
+ $('#clock').textContent=`${pad(v.getUTCHours())}:${pad(v.getUTCMinutes())}`;
+ $('#pill').className=st.state;$('#pilltext').textContent=(previewMin!==null?'預覽：':'')+st.title;
+ const tk=$('#ticker');tk.hidden=!a||(sel==='hall'&&tab===0&&!query);if(a)tk.textContent=a.short;
+ const changed=lastSig&&sig!==lastSig;lastSig=sig;                 // 先記錄，避免 render → live 重複呼叫
+ if(changed&&sel==='hall'&&!query)render(true);
+ else if(sel==='hall'&&tab===0&&!query){const em=document.querySelector('.timeline em');if(em)em.style.left=((st.m-480)/630*100)+'%'}
+}
+
+/* ---------- 事件 ---------- */
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.isl)select(d.isl);
+ else if(d.go)select(d.go,d.open);
+ else if(d.tab){tab=+d.tab;render()}
+ else if(d.f){filter=d.f;openSvc=null;render()}
+ else if(d.svc){openSvc=openSvc===d.svc?null:d.svc;render(true);document.querySelector(`[data-svc="${d.svc}"]`)?.focus({preventScroll:true})}
+});
+document.addEventListener('change',e=>{if(e.target.id==='office'){queue.office=e.target.value;e.target.blur();render(true);return}const d=e.target.dataset;if(!d||!d.k)return;(checks[d.k]=checks[d.k]||[])[+d.i]=e.target.checked;store.set('hhr-checks',checks);
+ const n=document.querySelector(`[data-n="${d.k}"]`);if(n)n.textContent=checks[d.k].filter(Boolean).length});
+$('#q').addEventListener('input',e=>{query=e.target.value.trim();render()});
+$('#ticker').addEventListener('click',()=>{select('hall')});
+$('#timebtn').addEventListener('click',()=>{const p=$('#timepop');p.hidden=!p.hidden;$('#timebtn').setAttribute('aria-expanded',!p.hidden);
+ const n=viewNow();$('#range').value=n.getUTCHours()*60+n.getUTCMinutes();$('#rangeval').textContent=hm(+$('#range').value)});
+$('#range').addEventListener('input',e=>{previewMin=+e.target.value;$('#rangeval').textContent=hm(previewMin);live();if(sel==='hall')render(true)});
+$('#nowbtn').addEventListener('click',()=>{previewMin=null;$('#timepop').hidden=true;$('#timebtn').setAttribute('aria-expanded',false);live();render(true)});
+
+/* 音樂盒：用 WebAudio 即時合成 */
+let audio=null,music=null;
+$('#music').addEventListener('click',()=>{const b=$('#music');
+ if(music){clearInterval(music);music=null;audio.suspend();b.setAttribute('aria-pressed',false);return}
+ try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();let i=0;
+  const tune=[0,4,7,9,7,4,2,4,0,7,12,9,7,4,2,0];
+  const note=()=>{const t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=523.25*2**(tune[i++%tune.length]/12);
+   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.07,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+1.1);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.2)};
+  note();music=setInterval(note,430);b.setAttribute('aria-pressed',true)}catch(e){b.disabled=true}
+});
+
+/* ---------- 3D 鏡頭 ---------- */
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FOV=30*Math.PI/180;
+const cam={yaw:0,pitch:.74,zoom:1,tx:0,tz:.6,vp:null,eye:[0,0,1]};
+const goal={yaw:0,pitch:.74,zoom:1,tx:0,tz:.6};
+function focusCam(id){const s=ISLANDS.find(x=>x.id===id);
+ if(id==='hall'){goal.tx=0;goal.tz=.6;goal.zoom=1}else{goal.tx=s.pos[0]*.92;goal.tz=s.pos[1]*.92;goal.zoom=.47}}
+$('#overview').addEventListener('click',()=>{select('hall');goal.yaw=0;goal.pitch=.74});
+
+const LIGHTS=[ /* 時, 太陽色, 天光, 地光, 霧色, 深水, 淺水, 夜燈 */
+ [0,'#33406E','#4A5590','#2B2A4A','#232B55','#223F74','#356A96',1],
+ [5,'#4A4A7A','#5A639C','#363152','#38406C','#2A4E80','#43799E',1],
+ [6.5,'#FFB27A','#A9B6E0','#8A6A74','#F7C3A8','#4E93B4','#86CDC8',.35],
+ [9,'#FFE2B4','#9DC4E8','#A88F78','#BDE6EA','#3FA9C0','#8BE0D2',0],
+ [15,'#FFDCA6','#9CC0E6','#AE8E74','#C4E7E6','#3FA6BC','#8DDDCD',0],
+ [17.2,'#FF9E5E','#B49CCB','#9A6A68','#F8BE9A','#5384AC','#8FC3BE',.45],
+ [18.8,'#6A5A92','#6D6AA8','#443A60','#574C80','#2F4F84','#4C7DA4',1],
+ [24,'#33406E','#4A5590','#2B2A4A','#232B55','#223F74','#356A96',1]];
+function lighting(hour){
+ let i=0;while(i<LIGHTS.length-2&&hour>=LIGHTS[i+1][0])i++;
+ const a=LIGHTS[i],b=LIGHTS[i+1],f=Math.min(1,Math.max(0,(hour-a[0])/(b[0]-a[0])));
+ const mix=k=>{const x=hex(a[k]),y=hex(b[k]);return x.map((v,j)=>v+(y[j]-v)*f)};
+ const day=Math.min(1,Math.max(0,(hour-6)/12));
+ const night=a[7]+(b[7]-a[7])*f;
+ const sx=night>.9?-.45:-.75+day*1.2;
+ return{sun:V.mul(mix(1),.82),sunDir:V.norm([sx,.95-Math.abs(day-.5)*.55,.55]),sky:V.mul(mix(2),.74),gnd:V.mul(mix(3),.66),fog:mix(4),deep:mix(5),shal:mix(6),night};
+}
+
+function start3d(){
+ const canvas=$('#gl'),stage=$('#stage');
+ const r=new Renderer(canvas),city=makeCity(r),xz=new Float32Array(ISLANDS.flatMap(s=>s.pos));
+ const labels=ISLANDS.map(s=>{const b=document.createElement('button');b.className='label';b.dataset.isl=s.id;b.style.setProperty('--isl',s.color);
+  const n=s.svc?s.svc.length:s.groups?s.groups.flatMap(g=>g[1]).length:null;
+  b.innerHTML=`<span>${s.name}</span>${n?`<small>${n}</small>`:''}`;b.setAttribute('aria-pressed',s.id===sel);$('#labels').appendChild(b);return b});
+ if(!reduce){cam.zoom=1.7;cam.yaw=-.7;cam.pitch=1.05}
+ const pts=new Map();let moved=0,pinch=0;
+ canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1)moved=0;pinch=0});
+ canvas.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pts.size===1){moved+=Math.abs(dx)+Math.abs(dy);goal.yaw-=dx*.006;goal.pitch=Math.min(1.25,Math.max(.36,goal.pitch+dy*.004))}
+  else{const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)goal.zoom=Math.min(1.45,Math.max(.34,goal.zoom*pinch/d));pinch=d;moved=99}});
+ const up=e=>{if(!pts.delete(e.pointerId))return;pinch=0;if(e.type==='pointerup'&&moved<8&&!pts.size)pick(e)};
+ canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
+ canvas.addEventListener('wheel',e=>{e.preventDefault();goal.zoom=Math.min(1.45,Math.max(.34,goal.zoom*Math.exp(e.deltaY*.001)))},{passive:false});
+ canvas.addEventListener('keydown',e=>{const k=e.key;if(k==='ArrowLeft')goal.yaw-=.2;else if(k==='ArrowRight')goal.yaw+=.2;else if(k==='+'||k==='=')goal.zoom=Math.max(.34,goal.zoom*.85);else if(k==='-')goal.zoom=Math.min(1.45,goal.zoom*1.18);else return;e.preventDefault()});
+ let basis=null;
+ function pick(e){const q=canvas.getBoundingClientRect(),nx=(e.clientX-q.left)/q.width*2-1,ny=1-(e.clientY-q.top)/q.height*2,t=Math.tan(FOV/2);
+  const dir=V.norm(V.add(V.add(basis.f,V.mul(basis.r,nx*t*q.width/q.height)),V.mul(basis.u,ny*t)));
+  for(const y of[2.4,1]){const k=(y-cam.eye[1])/dir[1],x=cam.eye[0]+dir[0]*k,z=cam.eye[2]+dir[2]*k;
+   const s=ISLANDS.find(s=>Math.hypot(x-s.pos[0],z-s.pos[1])<(y>2?2.4:3.9));if(s){select(s.id);return}}}
+ let last=0,visible=true;
+ new IntersectionObserver(v=>visible=v[0].isIntersecting).observe(stage);
+ function frame(ms){
+  requestAnimationFrame(frame);if(!visible||document.hidden||ms-last<(reduce?100:24))return;
+  const dt=Math.min(.1,(ms-last)/1000);last=ms;const t=ms/1000,k=reduce?1:1-Math.exp(-dt*3.6);
+  for(const n in goal)cam[n]+=(goal[n]-cam[n])*k;
+  const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;
+  const dpr=Math.min(devicePixelRatio||1,w<700?1.7:1.5);r.resize(Math.round(w*dpr),Math.round(h*dpr));
+  const asp=w/h,tn=Math.tan(FOV/2),fit=Math.max(13.9/(tn*asp),11.6/tn),dist=fit*cam.zoom;
+  const target=[cam.tx,1.1,cam.tz];
+  const eye=[target[0]+Math.sin(cam.yaw)*Math.cos(cam.pitch)*dist,target[1]+Math.sin(cam.pitch)*dist,target[2]+Math.cos(cam.yaw)*Math.cos(cam.pitch)*dist];
+  const f=V.norm(V.sub(target,eye)),rt=V.norm(V.cross(f,[0,1,0]));basis={f,r:rt,u:V.cross(rt,f)};
+  cam.eye=eye;cam.vp=M.mul(M.persp(FOV,asp,1,400),M.look(eye,target));
+  const now=viewNow(),hour=now.getUTCHours()+now.getUTCMinutes()/60,env=lighting(hour),st=status(now).state;
+  env.t=reduce?0:t;env.blur=(cam.zoom<.7?5:3.6)*dpr;
+  /* 霧距離隨鏡頭遠近調整 */
+  city.islands.forEach(is=>{const g=is.id===sel&&sel!=='hall'?.45:0;is.lift+=(g-is.lift)*k});
+  const waiting=previewMin===null?waitingNow():null,txt=waiting===null?'服務中心':`服務中心，等 ${waiting} 人`,hl=labels[0].firstElementChild;
+  if(hl.textContent!==txt)hl.textContent=txt;
+  r.render(sceneItems(city,t,{h:now.getUTCHours(),m:now.getUTCMinutes(),s:now.getUTCSeconds()},st,!reduce,waiting),env,cam,xz);
+  stage.classList.toggle('night',env.night>.6);
+  const placed=ISLANDS.map((s,i)=>{const hall=s.id==='hall',p=[s.pos[0],(hall?1.1:4.35+(s.id===sel?1.1:0))+city.islands[i].lift,s.pos[1]+(hall?3.7:0)],m=cam.vp;
+   const cw=m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15];
+   return[(m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12])/cw*.5*w+w/2,h/2-(m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13])/cw*.5*h,cw]});
+  placed.forEach(([x,y,cw],i)=>{const el=labels[i],hw=el.offsetWidth/2,out=cw<0||x<-20||x>w+20||y<0||y>h+20;
+   el.style.visibility=out?'hidden':'visible';
+   el.style.transform=`translate(${Math.round(Math.min(w-hw-4,Math.max(hw+4,x))-hw)}px,${Math.round(Math.max(y,el.offsetHeight+(w<700?92:12))-el.offsetHeight)}px)`;el.style.zIndex=String(1000-Math.round(cw))});
+ }
+ requestAnimationFrame(frame);
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback()});
+}
+function fallback(){$('#nogl').hidden=false;$('#gl').hidden=true;$('#labels').hidden=true}
+
+$('#chips').innerHTML=ISLANDS.map(s=>`<button data-isl="${s.id}" style="--isl:${s.color}"><i></i>${s.name}</button>`).join('');
+render();setInterval(live,1000);loadQueue();
+try{start3d()}catch(e){console.error(e);fallback()}
+
+})();
+</script>
+</body>
+</html>
