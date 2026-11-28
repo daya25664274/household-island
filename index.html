@@ -3,7 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>戶政服務島（非官方視覺化）</title>
+<title>戶政服務島</title>
+<meta name="description" content="非官方導覽｜大雅戶政受理時段、應備文件、線上申辦，一座小島找一類服務。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="戶政服務島">
+<meta property="og:description" content="非官方導覽｜大雅戶政受理時段、應備文件、線上申辦，一座小島找一類服務。">
+<meta property="og:url" content="https://daya25664274.github.io/household-island/">
 <link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#33304F;--soft:#6B6788;--paper:#FFFCF5;--sand:#F6EBD6;--coral:#E8604A;--open:#1E9E63;--lim:#D98A00;--sea:#BDE6EA}
@@ -145,7 +150,7 @@ a{color:#1F5FA8}
  <main id="stage">
   <canvas id="gl" tabindex="0" aria-label="戶政服務島 3D 城市。拖曳旋轉、雙指或滾輪縮放、點小島看服務。"></canvas>
   <div id="labels"></div>
-  <div id="nogl" hidden><p>這個裝置無法顯示 3D 城市。<br>下方或右側的服務清單與即時看板仍可使用。</p></div>
+  <div id="nogl" hidden data-nosnippet><p></p></div>
   <header class="top">
    <div class="brand"><h1>戶政服務島 <small>非官方</small></h1><p id="pill"><i></i><span id="clock">--:--</span><span id="pilltext">讀取中</span></p></div>
    <div class="tools">
@@ -979,11 +984,14 @@ function start3d(){
  requestAnimationFrame(frame);
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback()});
 }
-function fallback(){$('#nogl').hidden=false;$('#gl').hidden=true;$('#labels').hidden=true}
+function fallback(err){
+ const why=String(err&&err.message||'繪圖功能中斷');
+ $('#nogl p').innerText='這個裝置無法顯示 3D 城市。\n下方或右側的服務清單與即時看板仍可使用。\n（原因：'+(why==='no webgl2'?'瀏覽器沒有啟用 WebGL2':why.slice(0,120))+'）';
+ $('#nogl').hidden=false;$('#gl').hidden=true;$('#labels').hidden=true}
 
 $('#chips').innerHTML=ISLANDS.map(s=>`<button data-isl="${s.id}" style="--isl:${s.color}"><i></i>${s.name}</button>`).join('');
 render();setInterval(live,1000);loadQueue();
-try{start3d()}catch(e){console.error(e);fallback()}
+try{start3d()}catch(e){console.error(e);fallback(e)}
 
 })();
 </script>
